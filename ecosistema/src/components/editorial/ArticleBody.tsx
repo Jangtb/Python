@@ -60,6 +60,14 @@ export function ArticleBody({ blocks, coverVisual }: { blocks: ArticleBlock[]; c
                 <figcaption>{b.caption}</figcaption>
               </figure>
             );
+          case "image":
+            return (
+              <figure key={i} className="figure">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={b.src} alt={b.alt} loading="lazy" decoding="async" className="figure__image" />
+                {b.caption && <figcaption>{b.caption}</figcaption>}
+              </figure>
+            );
           case "youtube":
             return (
               <figure key={i} className="figure">

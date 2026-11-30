@@ -31,6 +31,10 @@ Abre <http://localhost:3000>. El sitio corre dentro del runtime real de Cloudfla
 
 **Acceso sin contraseña:** te registras con tu correo y entras con un enlace de un solo uso. Sin proveedor de correo, en local ese enlace se muestra en pantalla.
 
+## Administrar el contenido
+
+Artículos, imágenes y perfil profesional se administran desde el navegador en **`/admin`**, sin tocar código; los cambios se ven al instante. Guía: [`docs/ADMINISTRAR-CONTENIDO.md`](docs/ADMINISTRAR-CONTENIDO.md).
+
 ## Publicar en Cloudflare
 
 Sigue [`docs/DESPLIEGUE.md`](docs/DESPLIEGUE.md). En resumen: cuenta gratuita de Cloudflare, dos secretos en GitHub (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`) y ejecutar el flujo **"Ecosistema · Publicar en Cloudflare"**. La base D1 se crea automáticamente.
@@ -68,13 +72,14 @@ Sigue [`docs/DESPLIEGUE.md`](docs/DESPLIEGUE.md). En resumen: cuenta gratuita de
 - Eventos: inscripción y cancelación con control atómico de cupos, y archivo `.ics`.
 - Contacto y boletín con doble confirmación y baja.
 - Panel de administración y moderación con control por roles.
+- Editor de contenido en `/admin`: artículos con borradores, vista previa y publicación; biblioteca de imágenes optimizadas en el navegador; perfil profesional editable.
 - SEO: metadata, Open Graph, sitemap, robots y datos estructurados.
 
 **Implementado, a la espera de credenciales (no verificado contra los servicios reales):** correo con Resend (necesario en producción para entrar), Brevo, Turnstile, Plausible, agenda en línea, WhatsApp y redes.
 
 **Pendiente:**
-- Conexión de un CMS (el contrato está listo; Sanity recomendado).
-- Contenido real de la marca personal (marcado como provisional).
+- Edición desde el panel de servicios, talleres y glosario (hoy en `src/content/`).
+- Contenido real de la marca personal: se completa en `/admin/perfil` (mientras tanto, marcado como provisional).
 - Mensajería privada, reputación y notificaciones (fuera del MVP por diseño).
 
-Documentación: [`docs/DIAGNOSTICO.md`](docs/DIAGNOSTICO.md) · [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md) · [`docs/MODELO-DE-DATOS.md`](docs/MODELO-DE-DATOS.md) · [`docs/DESPLIEGUE.md`](docs/DESPLIEGUE.md). Variables: [`.env.example`](.env.example) (públicas, de compilación) y [`.dev.vars.example`](.dev.vars.example) (privadas, del Worker).
+Documentación: [`docs/ADMINISTRAR-CONTENIDO.md`](docs/ADMINISTRAR-CONTENIDO.md) · [`docs/DIAGNOSTICO.md`](docs/DIAGNOSTICO.md) · [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md) · [`docs/MODELO-DE-DATOS.md`](docs/MODELO-DE-DATOS.md) · [`docs/DESPLIEGUE.md`](docs/DESPLIEGUE.md). Variables: [`.env.example`](.env.example) (públicas, de compilación) y [`.dev.vars.example`](.dev.vars.example) (privadas, del Worker).

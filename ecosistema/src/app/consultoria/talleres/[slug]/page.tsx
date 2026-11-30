@@ -5,7 +5,7 @@ import { contactChannels } from "@/config/site";
 import { JsonLd } from "@/components/ui/JsonLd";
 import { PageHero } from "@/components/ui/primitives";
 import { WhatsAppLink } from "@/components/ui/WhatsAppLink";
-import { contentSource } from "@/lib/content";
+import { contentSource } from "@/server/content";
 import { absoluteUrl, pageMetadata } from "@/lib/seo";
 
 type Params = Promise<{ slug: string }>;

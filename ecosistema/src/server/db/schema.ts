@@ -185,4 +185,48 @@ export const migrations: string[][] = [
     )`,
     `CREATE INDEX IF NOT EXISTS rate_limits_key ON rate_limits(key, at)`,
   ],
+  // 2 — contenido editable desde /admin: artículos, imágenes y ajustes del sitio
+  [
+    `CREATE TABLE IF NOT EXISTS articles (
+      slug TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      excerpt TEXT NOT NULL,
+      pillar TEXT NOT NULL,
+      tags TEXT NOT NULL DEFAULT '[]',
+      body TEXT NOT NULL,
+      coverMediaId TEXT,
+      coverAlt TEXT,
+      authorName TEXT NOT NULL,
+      sources TEXT NOT NULL DEFAULT '[]',
+      featured INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','published')),
+      publishedAt TEXT,
+      createdAt TEXT NOT NULL,
+      updatedAt TEXT NOT NULL,
+      updatedBy TEXT
+    )`,
+    `CREATE INDEX IF NOT EXISTS articles_status ON articles(status, publishedAt)`,
+
+    // Imágenes optimizadas en el navegador (WebP/JPEG, máx. ~1 MB) guardadas en base64.
+    `CREATE TABLE IF NOT EXISTS media (
+      id TEXT PRIMARY KEY,
+      filename TEXT NOT NULL,
+      contentType TEXT NOT NULL,
+      size INTEGER NOT NULL,
+      width INTEGER,
+      height INTEGER,
+      alt TEXT NOT NULL DEFAULT '',
+      data TEXT NOT NULL,
+      createdAt TEXT NOT NULL,
+      uploadedBy TEXT
+    )`,
+    `CREATE INDEX IF NOT EXISTS media_created ON media(createdAt)`,
+
+    `CREATE TABLE IF NOT EXISTS site_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updatedAt TEXT NOT NULL,
+      updatedBy TEXT
+    )`,
+  ],
 ];

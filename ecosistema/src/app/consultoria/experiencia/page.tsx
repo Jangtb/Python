@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { focusAreas, isProvisional, profile } from "@/content/consulting";
+import { focusAreas } from "@/content/consulting";
+import { getProfile } from "@/server/services/profile";
 import { PageHero, Provisional, SectionHead } from "@/components/ui/primitives";
 import { pageMetadata } from "@/lib/seo";
 
@@ -10,7 +11,11 @@ export const metadata: Metadata = pageMetadata({
   path: "/consultoria/experiencia",
 });
 
-export default function ExperiencePage() {
+export const dynamic = "force-dynamic";
+
+export default async function ExperiencePage() {
+  const profile = await getProfile();
+  const isProvisional = (field: string) => profile.provisional.includes(field);
   const timelinePending = isProvisional("timeline");
   return (
     <>
@@ -29,7 +34,7 @@ export default function ExperiencePage() {
               <div className="alert alert--warning">
                 <div>
                   <strong>Contenido provisional</strong>
-                  La trayectoria se completa en <code>src/content/consulting.ts</code>. No se publican cargos, organizaciones ni logros sin confirmar.
+                  La trayectoria se completa en el panel de administración (Perfil profesional). No se publican cargos, organizaciones ni logros sin confirmar.
                 </div>
               </div>
             )}

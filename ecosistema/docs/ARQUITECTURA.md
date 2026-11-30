@@ -11,7 +11,7 @@
 | Validación | **Zod 4** | Un mismo esquema valida formularios y entradas de servicios. |
 | Datos | **Cloudflare D1 (SQLite)** | Incluida en el plan gratuito, se crea sola al desplegar; el esquema se aplica automáticamente con migraciones versionadas en código. |
 | Autenticación | **Sin contraseña: enlace de un solo uso al correo** + sesión opaca en cookie | Hashear contraseñas de forma segura excede el límite de CPU del plan gratuito de Workers; además evita almacenar contraseñas. Usar el enlace confirma el correo. |
-| CMS | **Contrato `ContentSource`** con fuente local; **Sanity recomendado** | Ver sección CMS. |
+| Contenido | **Editor propio en `/admin`** sobre D1 + contenido base en `src/content` | Sin servicios extra ni costos; los cambios se ven al instante. Ver sección Contenido editable. |
 | Correo | **Resend** (API HTTP) con bandeja local de respaldo | Simple, sin SDK, buen soporte de dominios propios. |
 | Boletín | **Doble opt-in propio** + sincronización con **Brevo** | El consentimiento queda registrado en la base del sitio; Brevo solo recibe confirmados. |
 | Agenda | **URL configurable** (Cal.com u otro) | Sin incrustar scripts de terceros; enlace directo a horarios disponibles. |
@@ -72,13 +72,13 @@ Las integraciones nunca se llaman desde componentes visuales. La autorización s
 
 **Componentes**: header con mega menú (disclosure accesible, Escape, clic externo), navegación móvil sobre `<dialog>`, sub-navegación por iniciativa, heroes, tarjetas editoriales (destacada, estándar, fila), tarjetas de servicio/taller, filas de conversación, botón de voto optimista, comentarios con solución, tarjetas de evento con bloque de fecha, barra de cupos, métricas, formularios, CTA, footer, estados vacíos, error, carga y modo demostración.
 
-## CMS
+## Contenido editable
 
-El contenido editorial pasa por la interfaz `ContentSource` (`src/lib/content.ts`). Hoy la implementa una fuente local tipada; ninguna página importa los archivos de contenido directamente para listar artículos o talleres.
-
-**Recomendación: Sanity.** Plan gratuito suficiente para el volumen esperado, estudio editorial hospedado, esquemas en código (coherentes con los tipos actuales), contenido estructurado tipo *Portable Text* que encaja con `ArticleBlock`, y webhooks para revalidar. Strapi y Directus exigen operar un servidor y una base propios; WordPress headless agrega una superficie de mantenimiento y seguridad mayor de la necesaria.
-
-Para conectarlo: crear esquemas `article`, `pillar`, `workshop`, `serviceGroup`; implementar `ContentSource` con consultas GROQ; mapear Portable Text a `ArticleBlock`; agregar un route handler de webhook que llame a `revalidatePath`. **Pendiente: no implementado.**
+- **Fuente única** (`src/server/content.ts`): combina los artículos del código (`src/content/dcd.ts`) con los publicados desde `/admin` (tabla `articles`). Si comparten slug, manda el del panel; si la copia del panel se despublica, la original tampoco se muestra.
+- **Formato de escritura** (`src/lib/markdown.ts`): subconjunto seguro de Markdown que se convierte en los mismos `ArticleBlock` que usan los artículos del código. No interpreta HTML; las imágenes solo pueden venir de `/media/…` o `https://`.
+- **Imágenes** (tabla `media`): el navegador las redimensiona y comprime (WebP/JPEG, máx. 1.600 px y <1 MB) antes de subirlas por `POST /api/admin/media` (solo admin, exige mismo origen). El servidor valida la firma real del archivo. Se sirven en `/media/<id>` con caché inmutable. Se guardan en base64 en D1 para no depender de R2, que exige registrar un medio de pago. Si el volumen crece, migrar a R2 implica cambiar solo `services/media.ts` y la ruta `/media/[id]`.
+- **Perfil profesional** (tabla `site_settings`, clave `profile`): sobrescribe los valores por defecto de `src/content/consulting.ts`; cada campo guardado deja de marcarse como provisional.
+- **Permisos**: todo el contenido editable es solo para el rol `admin`, verificado en los servicios.
 
 ## Base de datos (D1)
 

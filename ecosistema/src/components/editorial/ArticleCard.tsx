@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Article } from "@/content/types";
-import { Visual } from "@/components/diagrams/Visual";
+import { ArticleVisual } from "./ArticleVisual";
 import { articleReadingMinutes, pillarName } from "@/lib/content";
 import { formatDate } from "@/lib/dates";
 
@@ -20,7 +20,7 @@ export function ArticleCard({ article, variant = "default", headingLevel = 3 }: 
   return (
     <article className={`article-card${variant !== "default" ? ` article-card--${variant}` : ""}`} data-brand="dcd">
       <div className="article-card__visual">
-        <Visual name={article.visual} decorative />
+        <ArticleVisual article={article} />
       </div>
       <div className="stack stack--sm">
         {variant !== "row" && <ArticleMeta article={article} />}

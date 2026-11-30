@@ -101,7 +101,7 @@ export function DemoBadge({ label = "Ejemplo" }: { label?: string }) {
 export function Provisional({ children, when = true }: { children: ReactNode; when?: boolean }) {
   if (!when) return <>{children}</>;
   return (
-    <span className="provisional" title="Contenido provisional: reemplazar en src/content/consulting.ts">
+    <span className="provisional" title="Contenido provisional: complétalo en Administración → Perfil profesional">
       {children}
     </span>
   );

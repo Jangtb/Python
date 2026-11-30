@@ -1,6 +1,6 @@
 /**
  * Tipos del contenido editorial. Son el contrato entre la interfaz y la
- * fuente de contenido (hoy: módulos locales; mañana: un CMS headless).
+ * fuente de contenido (módulos locales + artículos del panel /admin).
  * Ver src/server/content/source.ts.
  */
 
@@ -26,6 +26,7 @@ export type ArticleBlock =
   | { type: "quote"; text: string; cite?: string }
   | { type: "callout"; title: string; text: RichText }
   | { type: "figure"; visual: VisualKey; caption: string }
+  | { type: "image"; src: string; alt: string; caption?: string }
   | { type: "youtube"; videoId: string; title: string }
   | { type: "social"; network: "linkedin" | "instagram" | "tiktok" | "youtube"; url: string; label: string };
 
@@ -57,8 +58,13 @@ export interface Article {
   publishedAt: string;
   updatedAt?: string;
   author: Author;
-  visual: VisualKey;
+  /** Diagrama editorial (artículos escritos en código). */
+  visual?: VisualKey;
+  /** Fotografía de portada (artículos creados en /admin). */
+  cover?: { src: string; alt: string };
   featured?: boolean;
+  /** Origen: archivos del código o editor del panel de administración. */
+  origin?: "code" | "admin";
   blocks: ArticleBlock[];
   sources: Source[];
 }

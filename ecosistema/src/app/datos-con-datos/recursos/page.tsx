@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { social } from "@/config/site";
 import { ArrowUpRight } from "@/components/ui/icons";
 import { EmptyState, PageHero, SectionHead } from "@/components/ui/primitives";
-import { contentSource } from "@/lib/content";
+import { contentSource } from "@/server/content";
 import { pageMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = pageMetadata({
