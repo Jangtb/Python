@@ -1,0 +1,30 @@
+# =============================================================================
+# Configuración PRIVADA del Worker (tiempo de ejecución). Todo es opcional.
+#
+# - En local: copia este archivo como .dev.vars (está en .gitignore).
+# - En producción: cárgalos en el panel de Cloudflare →
+#   Workers & Pages → datoscondatos → Settings → Variables and Secrets
+#   (tipo "Secret"). No requieren volver a compilar.
+# =============================================================================
+
+# Correos que reciben rol de administración al registrarse (separados por coma).
+ADMIN_EMAILS=
+
+# "false" = base vacía, sin contenido de ejemplo (solo afecta a una base nueva).
+SEED_DEMO=
+
+# "true" = muestra en pantalla los enlaces que irían por correo cuando no hay
+# proveedor configurado. Útil en local; NUNCA en producción real.
+EXPOSE_DEV_LINKS=true
+
+# Correo transaccional (Resend): necesario en producción para que la gente pueda entrar.
+RESEND_API_KEY=
+EMAIL_FROM=                # Ej.: Datos con Datos <hola@tudominio.cl> (dominio verificado en Resend)
+CONTACT_INBOX=             # Casilla que recibe las solicitudes de contacto
+
+# Boletín (Brevo)
+BREVO_API_KEY=
+BREVO_LIST_ID=
+
+# Antispam (Cloudflare Turnstile)
+TURNSTILE_SECRET_KEY=
