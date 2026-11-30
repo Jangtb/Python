@@ -1,20 +1,11 @@
 import "server-only";
-import { randomUUID } from "node:crypto";
 import { assessContent } from "@/server/antispam";
+import { uuid } from "@/server/auth/crypto";
+import { bool, getDb, isoAgo, json, nowIso, type SqlDb } from "@/server/db";
+import type { SqlStatement } from "@/server/db/sql";
+import type { Moderation, Profile, Report, ReportTarget, ThreadKind, ThreadStatus } from "@/server/db/types";
 import { AppError } from "@/server/errors";
-import { mutate, readDb } from "@/server/store/local-store";
-import type {
-  Comment,
-  Database,
-  Moderation,
-  Profile,
-  Report,
-  ReportTarget,
-  Thread,
-  ThreadKind,
-  ThreadStatus,
-} from "@/server/store/types";
-import type { Viewer } from "./accounts";
+import { mapProfile, type ProfileRow, type Viewer } from "./accounts";
 
 /* ============================ Permisos ============================ */
 
@@ -24,9 +15,7 @@ export function isModerator(viewer: Viewer | null): boolean {
 
 function requireParticipant(viewer: Viewer | null): Viewer {
   if (!viewer) throw new AppError("unauthenticated", "Inicia sesión para participar.");
-  if (!viewer.user.emailVerifiedAt) {
-    throw new AppError("unverified", "Confirma tu correo para participar. Revisa tu bandeja o solicita un nuevo enlace desde tu perfil.");
-  }
+  if (!viewer.user.emailVerifiedAt) throw new AppError("unverified", "Confirma tu correo para participar: entra con el enlace que te enviamos.");
   return viewer;
 }
 
@@ -35,16 +24,11 @@ function requireModerator(viewer: Viewer | null): Viewer {
   return viewer;
 }
 
-function canSeeThread(thread: Thread, viewer: Viewer | null): boolean {
-  if (thread.moderation === "published") return true;
-  if (!viewer) return false;
-  return isModerator(viewer) || thread.authorId === viewer.user.id;
-}
-
-function canSeeComment(comment: Comment, viewer: Viewer | null): boolean {
-  if (comment.moderation === "published") return true;
-  if (!viewer) return false;
-  return isModerator(viewer) || comment.authorId === viewer.user.id;
+/** Condición SQL de visibilidad para publicaciones o comentarios (alias `x`). */
+function visibleSql(viewer: Viewer | null, alias: string): { sql: string; params: string[] } {
+  if (isModerator(viewer)) return { sql: "1 = 1", params: [] };
+  if (viewer) return { sql: `(${alias}.moderation = 'published' OR ${alias}.authorId = ?)`, params: [viewer.user.id] };
+  return { sql: `${alias}.moderation = 'published'`, params: [] };
 }
 
 /* ============================ Vistas ============================ */
@@ -101,39 +85,72 @@ export interface ThreadDetail extends ThreadSummary {
   };
 }
 
-const unknownAuthor: AuthorSummary = { handle: "", displayName: "Miembro", specialty: "" };
-
-function authorOf(db: Readonly<Database>, userId: string): AuthorSummary {
-  const p = db.profiles.find((x) => x.userId === userId);
-  return p ? { handle: p.handle, displayName: p.displayName, specialty: p.specialty } : unknownAuthor;
-}
-
 function excerpt(text: string, max = 220): string {
   const flat = text.replace(/\s+/g, " ").trim();
   return flat.length > max ? `${flat.slice(0, max - 1).trimEnd()}…` : flat;
 }
 
-function summarize(db: Readonly<Database>, t: Thread, viewer: Viewer | null): ThreadSummary {
-  const comments = db.comments.filter((c) => c.threadId === t.id && c.moderation === "published");
-  const votes = db.votes.filter((v) => v.threadId === t.id);
+function normalize(text: string): string {
+  return text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+}
+
+const author = (r: { handle: string | null; displayName: string | null; specialty: string | null }): AuthorSummary => ({
+  handle: r.handle ?? "",
+  displayName: r.displayName ?? "Miembro",
+  specialty: r.specialty ?? "",
+});
+
+interface ThreadRow {
+  id: string;
+  kind: ThreadKind;
+  title: string;
+  body: string;
+  categorySlug: string;
+  tags: string;
+  proposalType: string | null;
+  authorId: string;
+  status: ThreadStatus;
+  moderation: Moderation;
+  solutionCommentId: string | null;
+  locked: number;
+  isDemo: number;
+  createdAt: string;
+  lastActivityAt: string;
+  handle: string | null;
+  displayName: string | null;
+  specialty: string | null;
+  commentCount: number;
+  voteCount: number;
+  viewerVoted: number;
+}
+
+/** SELECT base de publicaciones con autor y contadores (el parámetro ? es el id del visitante). */
+const THREAD_SELECT = `
+  SELECT t.*, p.handle, p.displayName, p.specialty,
+         (SELECT COUNT(*) FROM comments c WHERE c.threadId = t.id AND c.moderation = 'published') AS commentCount,
+         (SELECT COUNT(*) FROM votes v WHERE v.threadId = t.id) AS voteCount,
+         EXISTS (SELECT 1 FROM votes v WHERE v.threadId = t.id AND v.userId = ?) AS viewerVoted
+    FROM threads t LEFT JOIN profiles p ON p.userId = t.authorId`;
+
+function summarize(r: ThreadRow): ThreadSummary {
   return {
-    id: t.id,
-    kind: t.kind,
-    title: t.title,
-    excerpt: excerpt(t.body),
-    categorySlug: t.categorySlug,
-    tags: t.tags,
-    proposalType: t.proposalType,
-    status: t.status,
-    moderation: t.moderation,
-    author: authorOf(db, t.authorId),
-    createdAt: t.createdAt,
-    lastActivityAt: t.lastActivityAt,
-    commentCount: comments.length,
-    voteCount: votes.length,
-    viewerVoted: viewer ? votes.some((v) => v.userId === viewer.user.id) : false,
-    hasSolution: Boolean(t.solutionCommentId),
-    isDemo: t.isDemo,
+    id: r.id,
+    kind: r.kind,
+    title: r.title,
+    excerpt: excerpt(r.body),
+    categorySlug: r.categorySlug,
+    tags: json<string[]>(r.tags, []),
+    proposalType: r.proposalType,
+    status: r.status,
+    moderation: r.moderation,
+    author: author(r),
+    createdAt: r.createdAt,
+    lastActivityAt: r.lastActivityAt,
+    commentCount: Number(r.commentCount),
+    voteCount: Number(r.voteCount),
+    viewerVoted: bool(r.viewerVoted),
+    hasSolution: Boolean(r.solutionCommentId),
+    isDemo: bool(r.isDemo),
   };
 }
 
@@ -151,74 +168,98 @@ export interface ThreadQuery {
   limit?: number;
 }
 
-function normalize(text: string): string {
-  return text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
-}
-
 export async function listThreads(query: ThreadQuery, viewer: Viewer | null): Promise<ThreadSummary[]> {
-  const db = await readDb();
-  const needle = query.q ? normalize(query.q.trim()) : "";
-  let rows = db.threads.filter((t) => t.kind === query.kind && t.moderation === "published");
-  if (query.category) rows = rows.filter((t) => t.categorySlug === query.category);
-  if (query.tag) rows = rows.filter((t) => t.tags.includes(query.tag!));
-  if (query.status === "unanswered") {
-    rows = rows.filter((t) => t.status !== "archived" && !db.comments.some((c) => c.threadId === t.id && c.moderation === "published"));
-  } else if (query.status) {
-    rows = rows.filter((t) => t.status === query.status);
-  } else {
-    rows = rows.filter((t) => t.status !== "archived");
+  const db = await getDb();
+  const where: string[] = ["t.kind = ?", "t.moderation = 'published'"];
+  const params: (string | number)[] = [viewer?.user.id ?? "", query.kind];
+  if (query.category) {
+    where.push("t.categorySlug = ?");
+    params.push(query.category);
   }
-  if (needle) rows = rows.filter((t) => normalize(`${t.title} ${t.body} ${t.tags.join(" ")}`).includes(needle));
-
-  const summaries = rows.map((t) => summarize(db, t, viewer));
+  if (query.tag) {
+    where.push("EXISTS (SELECT 1 FROM json_each(t.tags) WHERE json_each.value = ?)");
+    params.push(query.tag);
+  }
+  if (query.status === "unanswered") {
+    where.push("t.status <> 'archived'", "NOT EXISTS (SELECT 1 FROM comments c WHERE c.threadId = t.id AND c.moderation = 'published')");
+  } else if (query.status) {
+    where.push("t.status = ?");
+    params.push(query.status);
+  } else {
+    where.push("t.status <> 'archived'");
+  }
   const sort = query.sort ?? (query.kind === "proposal" ? "top" : "activity");
-  summaries.sort((a, b) => {
-    if (sort === "top") return b.voteCount - a.voteCount || b.lastActivityAt.localeCompare(a.lastActivityAt);
-    if (sort === "recent") return b.createdAt.localeCompare(a.createdAt);
-    return b.lastActivityAt.localeCompare(a.lastActivityAt);
-  });
-  return query.limit ? summaries.slice(0, query.limit) : summaries;
+  const order =
+    sort === "top" ? "voteCount DESC, t.lastActivityAt DESC" : sort === "recent" ? "t.createdAt DESC" : "t.lastActivityAt DESC";
+  // La búsqueda por texto ignora tildes, por eso se filtra después en JS.
+  const needle = query.q ? normalize(query.q.trim()) : "";
+  const limit = !needle && query.limit ? ` LIMIT ${Math.max(1, Math.floor(query.limit))}` : "";
+  const rows = await db.all<ThreadRow>(`${THREAD_SELECT} WHERE ${where.join(" AND ")} ORDER BY ${order}${limit}`, ...params);
+  let out = rows.map(summarize);
+  if (needle) {
+    out = rows.filter((r) => normalize(`${r.title} ${r.body} ${json<string[]>(r.tags, []).join(" ")}`).includes(needle)).map(summarize);
+    if (query.limit) out = out.slice(0, query.limit);
+  }
+  return out;
 }
 
-/** Publicaciones propias que esperan revisión o fueron rechazadas (solo las ve su autor). */
+/** Publicaciones propias que esperan revisión o no se publicaron (solo las ve su autor). */
 export async function listOwnUnpublished(viewer: Viewer | null, kind: ThreadKind): Promise<ThreadSummary[]> {
   if (!viewer) return [];
-  const db = await readDb();
-  return db.threads
-    .filter((t) => t.kind === kind && t.authorId === viewer.user.id && t.moderation !== "published")
-    .map((t) => summarize(db, t, viewer));
+  const db = await getDb();
+  const rows = await db.all<ThreadRow>(
+    `${THREAD_SELECT} WHERE t.kind = ? AND t.authorId = ? AND t.moderation <> 'published' ORDER BY t.createdAt DESC`,
+    viewer.user.id,
+    kind,
+    viewer.user.id,
+  );
+  return rows.map(summarize);
 }
 
 export async function getThread(id: string, viewer: Viewer | null): Promise<ThreadDetail | null> {
-  const db = await readDb();
-  const t = db.threads.find((x) => x.id === id);
-  if (!t || !canSeeThread(t, viewer)) return null;
+  const db = await getDb();
+  const vis = visibleSql(viewer, "t");
+  const t = await db.first<ThreadRow>(`${THREAD_SELECT} WHERE t.id = ? AND ${vis.sql}`, viewer?.user.id ?? "", id, ...vis.params);
+  if (!t) return null;
   const moderator = isModerator(viewer);
   const isAuthor = viewer?.user.id === t.authorId;
   const verified = Boolean(viewer?.user.emailVerifiedAt);
-  const open = t.moderation === "published" && !t.locked && t.status !== "archived";
+  const open = t.moderation === "published" && !bool(t.locked) && t.status !== "archived";
 
-  const comments: CommentView[] = db.comments
-    .filter((c) => c.threadId === t.id && canSeeComment(c, viewer))
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-    .map((c) => ({
+  const cvis = visibleSql(viewer, "c");
+  const comments = await db.all<{
+    id: string;
+    body: string;
+    authorId: string;
+    createdAt: string;
+    moderation: Moderation;
+    isDemo: number;
+    handle: string | null;
+    displayName: string | null;
+    specialty: string | null;
+  }>(
+    `SELECT c.*, p.handle, p.displayName, p.specialty FROM comments c LEFT JOIN profiles p ON p.userId = c.authorId
+      WHERE c.threadId = ? AND ${cvis.sql} ORDER BY c.createdAt ASC`,
+    id,
+    ...cvis.params,
+  );
+
+  return {
+    ...summarize(t),
+    body: t.body,
+    authorId: t.authorId,
+    locked: bool(t.locked),
+    solutionCommentId: t.solutionCommentId,
+    comments: comments.map((c) => ({
       id: c.id,
       body: c.body,
-      author: authorOf(db, c.authorId),
+      author: author(c),
       authorId: c.authorId,
       createdAt: c.createdAt,
       moderation: c.moderation,
       isSolution: c.id === t.solutionCommentId,
-      isDemo: c.isDemo,
-    }));
-
-  return {
-    ...summarize(db, t, viewer),
-    body: t.body,
-    authorId: t.authorId,
-    locked: t.locked,
-    solutionCommentId: t.solutionCommentId,
-    comments,
+      isDemo: bool(c.isDemo),
+    })),
     permissions: {
       canComment: Boolean(viewer) && open,
       canVote: verified && t.moderation === "published" && !isAuthor,
@@ -230,26 +271,22 @@ export async function getThread(id: string, viewer: Viewer | null): Promise<Thre
 }
 
 export async function categoryCounts(kind: ThreadKind): Promise<Record<string, number>> {
-  const db = await readDb();
-  const out: Record<string, number> = {};
-  for (const t of db.threads) {
-    if (t.kind !== kind || t.moderation !== "published" || t.status === "archived") continue;
-    out[t.categorySlug] = (out[t.categorySlug] ?? 0) + 1;
-  }
-  return out;
+  const db = await getDb();
+  const rows = await db.all<{ categorySlug: string; n: number }>(
+    `SELECT categorySlug, COUNT(*) AS n FROM threads WHERE kind = ? AND moderation = 'published' AND status <> 'archived' GROUP BY categorySlug`,
+    kind,
+  );
+  return Object.fromEntries(rows.map((r) => [r.categorySlug, Number(r.n)]));
 }
 
 export async function popularTags(limit = 10): Promise<{ tag: string; count: number }[]> {
-  const db = await readDb();
-  const counts = new Map<string, number>();
-  for (const t of db.threads) {
-    if (t.moderation !== "published") continue;
-    for (const tag of t.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
-  }
-  return [...counts.entries()]
-    .map(([tag, count]) => ({ tag, count }))
-    .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag))
-    .slice(0, limit);
+  const db = await getDb();
+  const rows = await db.all<{ tag: string; n: number }>(
+    `SELECT j.value AS tag, COUNT(*) AS n FROM threads t, json_each(t.tags) j
+      WHERE t.moderation = 'published' GROUP BY j.value ORDER BY n DESC, j.value ASC LIMIT ?`,
+    limit,
+  );
+  return rows.map((r) => ({ tag: r.tag, count: Number(r.n) }));
 }
 
 export interface MemberSummary extends AuthorSummary {
@@ -257,17 +294,20 @@ export interface MemberSummary extends AuthorSummary {
 }
 
 export async function activeMembers(limit = 5): Promise<MemberSummary[]> {
-  const db = await readDb();
-  const since = Date.now() - 90 * 86_400_000;
-  const counts = new Map<string, number>();
-  const bump = (id: string) => counts.set(id, (counts.get(id) ?? 0) + 1);
-  for (const t of db.threads) if (t.moderation === "published" && Date.parse(t.createdAt) > since) bump(t.authorId);
-  for (const c of db.comments) if (c.moderation === "published" && Date.parse(c.createdAt) > since) bump(c.authorId);
-  return [...counts.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, limit)
-    .map(([userId, contributions]) => ({ ...authorOf(db, userId), contributions }))
-    .filter((m) => m.handle);
+  const db = await getDb();
+  const since = isoAgo(90 * 86_400_000);
+  const rows = await db.all<{ handle: string; displayName: string; specialty: string; n: number }>(
+    `SELECT p.handle, p.displayName, p.specialty, COUNT(*) AS n FROM (
+        SELECT authorId FROM threads WHERE moderation = 'published' AND createdAt > ?
+        UNION ALL
+        SELECT authorId FROM comments WHERE moderation = 'published' AND createdAt > ?
+      ) a JOIN profiles p ON p.userId = a.authorId JOIN users u ON u.id = a.authorId AND u.status = 'active'
+      GROUP BY a.authorId ORDER BY n DESC LIMIT ?`,
+    since,
+    since,
+    limit,
+  );
+  return rows.map((r) => ({ handle: r.handle, displayName: r.displayName, specialty: r.specialty, contributions: Number(r.n) }));
 }
 
 export interface PublicMember {
@@ -280,34 +320,47 @@ export interface PublicMember {
 }
 
 export async function getMember(handle: string, viewer: Viewer | null): Promise<PublicMember | null> {
-  const db = await readDb();
-  const profile = db.profiles.find((p) => p.handle === handle);
-  const user = profile && db.users.find((u) => u.id === profile.userId);
-  if (!profile || !user || user.status !== "active") return null;
-  const { userId, ...publicProfile } = profile;
-  const comments = db.comments.filter((c) => c.authorId === userId && c.moderation === "published");
+  const db = await getDb();
+  const row = await db.first<ProfileRow & { joinedAt: string; isDemo: number }>(
+    `SELECT p.*, u.createdAt AS joinedAt, u.isDemo FROM profiles p JOIN users u ON u.id = p.userId WHERE p.handle = ? AND u.status = 'active'`,
+    handle,
+  );
+  if (!row) return null;
+  const { userId, ...publicProfile } = mapProfile(row);
+  const [threads, counts] = await Promise.all([
+    db.all<ThreadRow>(`${THREAD_SELECT} WHERE t.authorId = ? AND t.moderation = 'published' ORDER BY t.createdAt DESC`, viewer?.user.id ?? "", userId),
+    db.first<{ comments: number; solutions: number }>(
+      `SELECT (SELECT COUNT(*) FROM comments WHERE authorId = ? AND moderation = 'published') AS comments,
+              (SELECT COUNT(*) FROM threads t JOIN comments c ON c.id = t.solutionCommentId WHERE c.authorId = ? AND c.moderation = 'published') AS solutions`,
+      userId,
+      userId,
+    ),
+  ]);
   return {
     profile: publicProfile,
-    joinedAt: user.createdAt,
-    isDemo: user.email.endsWith("@demo.invalid"),
-    threads: db.threads
-      .filter((t) => t.authorId === userId && t.moderation === "published")
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-      .map((t) => summarize(db, t, viewer)),
-    commentCount: comments.length,
-    solutionsCount: db.threads.filter((t) => t.solutionCommentId && comments.some((c) => c.id === t.solutionCommentId)).length,
+    joinedAt: row.joinedAt,
+    isDemo: bool(row.isDemo),
+    threads: threads.map(summarize),
+    commentCount: Number(counts?.comments ?? 0),
+    solutionsCount: Number(counts?.solutions ?? 0),
   };
 }
 
 /* ============================ Escrituras ============================ */
 
-function countRecent<T extends { createdAt: string }>(rows: readonly T[], pred: (r: T) => boolean, windowMs: number): number {
-  const since = Date.now() - windowMs;
-  return rows.filter((r) => pred(r) && Date.parse(r.createdAt) > since).length;
+async function countSince(db: SqlDb, table: "threads" | "comments", authorId: string, windowMs: number): Promise<number> {
+  const row = await db.first<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table} WHERE authorId = ? AND createdAt > ?`, authorId, isoAgo(windowMs));
+  return Number(row?.n ?? 0);
 }
 
-function audit(db: Database, actorId: string, action: string, targetType: string, targetId: string, note: string | null = null) {
-  db.audit.push({ id: randomUUID(), actorId, action, targetType, targetId, note, createdAt: new Date().toISOString() });
+const auditStmt = (actorId: string, action: string, targetType: string, targetId: string, note: string | null = null): SqlStatement => ({
+  sql: `INSERT INTO audit (id, actorId, action, targetType, targetId, note, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  params: [uuid(), actorId, action, targetType, targetId, note, nowIso()],
+});
+
+async function currentTrust(db: SqlDb, viewer: Viewer): Promise<boolean> {
+  const row = await db.first<{ trustLevel: number }>(`SELECT trustLevel FROM users WHERE id = ?`, viewer.user.id);
+  return row?.trustLevel === 1 || isModerator(viewer);
 }
 
 export interface CreateThreadInput {
@@ -318,258 +371,233 @@ export interface CreateThreadInput {
   proposalType?: string | null;
 }
 
-export async function createThread(
-  viewerInput: Viewer | null,
-  kind: ThreadKind,
-  input: CreateThreadInput,
-): Promise<{ id: string; moderation: Moderation }> {
+export async function createThread(viewerInput: Viewer | null, kind: ThreadKind, input: CreateThreadInput): Promise<{ id: string; moderation: Moderation }> {
   const viewer = requireParticipant(viewerInput);
-  return mutate((db) => {
-    const user = db.users.find((u) => u.id === viewer.user.id)!;
-    const trusted = user.trustLevel === 1 || isModerator(viewer);
-    const perHour = trusted ? 5 : 2;
-    if (countRecent(db.threads, (t) => t.authorId === user.id, 3_600_000) >= perHour) {
-      throw new AppError("rate_limited", `Puedes crear hasta ${perHour} publicaciones por hora. Inténtalo más tarde.`);
-    }
-    const sameTitle = normalize(input.title);
-    if (db.threads.some((t) => t.authorId === user.id && normalize(t.title) === sameTitle && Date.now() - Date.parse(t.createdAt) < 86_400_000)) {
-      throw new AppError("conflict", "Ya publicaste algo con ese mismo título hoy.", { title: "Título duplicado." });
-    }
-    const assessment = assessContent(`${input.title}\n${input.body}`, trusted ? 1 : 0);
-    if (assessment.verdict === "reject") throw new AppError("spam", assessment.reason ?? "El contenido no cumple las normas.");
-    const moderation: Moderation = trusted && assessment.verdict === "ok" ? "published" : "pending";
-    const now = new Date().toISOString();
-    const id = randomUUID();
-    db.threads.push({
-      id,
-      kind,
-      title: input.title,
-      body: input.body,
-      categorySlug: input.categorySlug,
-      tags: input.tags,
-      proposalType: kind === "proposal" ? (input.proposalType ?? null) : null,
-      authorId: user.id,
-      status: "open",
-      moderation,
-      solutionCommentId: null,
-      locked: false,
-      isDemo: false,
-      createdAt: now,
-      updatedAt: now,
-      lastActivityAt: now,
-    });
-    return { id, moderation };
-  });
+  const db = await getDb();
+  const trusted = await currentTrust(db, viewer);
+  const perHour = trusted ? 5 : 2;
+  if ((await countSince(db, "threads", viewer.user.id, 3_600_000)) >= perHour) {
+    throw new AppError("rate_limited", `Puedes crear hasta ${perHour} publicaciones por hora. Inténtalo más tarde.`);
+  }
+  const recent = await db.all<{ title: string }>(`SELECT title FROM threads WHERE authorId = ? AND createdAt > ?`, viewer.user.id, isoAgo(86_400_000));
+  if (recent.some((r) => normalize(r.title) === normalize(input.title))) {
+    throw new AppError("conflict", "Ya publicaste algo con ese mismo título hoy.", { title: "Título duplicado." });
+  }
+  const assessment = assessContent(`${input.title}\n${input.body}`, trusted ? 1 : 0);
+  if (assessment.verdict === "reject") throw new AppError("spam", assessment.reason ?? "El contenido no cumple las normas.");
+  const moderation: Moderation = trusted && assessment.verdict === "ok" ? "published" : "pending";
+  const id = uuid();
+  const now = nowIso();
+  await db.run(
+    `INSERT INTO threads (id, kind, title, body, categorySlug, tags, proposalType, authorId, status, moderation, solutionCommentId, locked, isDemo, createdAt, updatedAt, lastActivityAt)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, NULL, 0, 0, ?, ?, ?)`,
+    id,
+    kind,
+    input.title,
+    input.body,
+    input.categorySlug,
+    JSON.stringify(input.tags),
+    kind === "proposal" ? (input.proposalType ?? null) : null,
+    viewer.user.id,
+    moderation,
+    now,
+    now,
+    now,
+  );
+  return { id, moderation };
 }
 
 export async function addComment(viewerInput: Viewer | null, threadId: string, body: string): Promise<{ id: string; moderation: Moderation }> {
   const viewer = requireParticipant(viewerInput);
-  return mutate((db) => {
-    const thread = db.threads.find((t) => t.id === threadId);
-    if (!thread || thread.moderation !== "published") throw new AppError("not_found", "La conversación no existe o no está disponible.");
-    if (thread.locked || thread.status === "archived") throw new AppError("forbidden", "Esta conversación está cerrada a nuevos comentarios.");
-    const user = db.users.find((u) => u.id === viewer.user.id)!;
-    const trusted = user.trustLevel === 1 || isModerator(viewer);
-    const perHour = trusted ? 20 : 8;
-    if (countRecent(db.comments, (c) => c.authorId === user.id, 3_600_000) >= perHour) {
-      throw new AppError("rate_limited", "Has comentado muchas veces en poco tiempo. Espera unos minutos.");
-    }
-    const assessment = assessContent(body, trusted ? 1 : 0);
-    if (assessment.verdict === "reject") throw new AppError("spam", assessment.reason ?? "El comentario no cumple las normas.");
-    const moderation: Moderation = assessment.verdict === "ok" ? "published" : "pending";
-    const now = new Date().toISOString();
-    const id = randomUUID();
-    db.comments.push({ id, threadId, parentId: null, authorId: user.id, body, moderation, isDemo: false, createdAt: now });
-    if (moderation === "published") {
-      thread.lastActivityAt = now;
-      if (thread.status === "open") thread.status = "discussion";
-    }
-    return { id, moderation };
-  });
+  const db = await getDb();
+  const thread = await db.first<{ moderation: string; locked: number; status: string }>(`SELECT moderation, locked, status FROM threads WHERE id = ?`, threadId);
+  if (!thread || thread.moderation !== "published") throw new AppError("not_found", "La conversación no existe o no está disponible.");
+  if (bool(thread.locked) || thread.status === "archived") throw new AppError("forbidden", "Esta conversación está cerrada a nuevos comentarios.");
+  const trusted = await currentTrust(db, viewer);
+  const perHour = trusted ? 20 : 8;
+  if ((await countSince(db, "comments", viewer.user.id, 3_600_000)) >= perHour) {
+    throw new AppError("rate_limited", "Has comentado muchas veces en poco tiempo. Espera unos minutos.");
+  }
+  const assessment = assessContent(body, trusted ? 1 : 0);
+  if (assessment.verdict === "reject") throw new AppError("spam", assessment.reason ?? "El comentario no cumple las normas.");
+  const moderation: Moderation = assessment.verdict === "ok" ? "published" : "pending";
+  const id = uuid();
+  const now = nowIso();
+  const statements: SqlStatement[] = [
+    { sql: `INSERT INTO comments (id, threadId, parentId, authorId, body, moderation, isDemo, createdAt) VALUES (?, ?, NULL, ?, ?, ?, 0, ?)`, params: [id, threadId, viewer.user.id, body, moderation, now] },
+  ];
+  if (moderation === "published") {
+    statements.push({
+      sql: `UPDATE threads SET lastActivityAt = ?, status = CASE WHEN status = 'open' THEN 'discussion' ELSE status END WHERE id = ?`,
+      params: [now, threadId],
+    });
+  }
+  await db.batch(statements);
+  return { id, moderation };
 }
 
 export async function toggleVote(viewerInput: Viewer | null, threadId: string): Promise<{ voted: boolean; count: number }> {
   const viewer = requireParticipant(viewerInput);
-  return mutate((db) => {
-    const thread = db.threads.find((t) => t.id === threadId);
-    if (!thread || thread.moderation !== "published") throw new AppError("not_found", "Publicación no disponible.");
-    if (thread.authorId === viewer.user.id) throw new AppError("forbidden", "No puedes votar tu propia publicación.");
-    const idx = db.votes.findIndex((v) => v.threadId === threadId && v.userId === viewer.user.id);
-    if (idx >= 0) db.votes.splice(idx, 1);
-    else db.votes.push({ threadId, userId: viewer.user.id, createdAt: new Date().toISOString() });
-    return { voted: idx < 0, count: db.votes.filter((v) => v.threadId === threadId).length };
-  });
+  const db = await getDb();
+  const thread = await db.first<{ moderation: string; authorId: string }>(`SELECT moderation, authorId FROM threads WHERE id = ?`, threadId);
+  if (!thread || thread.moderation !== "published") throw new AppError("not_found", "Publicación no disponible.");
+  if (thread.authorId === viewer.user.id) throw new AppError("forbidden", "No puedes votar tu propia publicación.");
+  const removed = await db.run(`DELETE FROM votes WHERE threadId = ? AND userId = ?`, threadId, viewer.user.id);
+  if (removed.changes === 0) await db.run(`INSERT OR IGNORE INTO votes (threadId, userId, createdAt) VALUES (?, ?, ?)`, threadId, viewer.user.id, nowIso());
+  const count = await db.first<{ n: number }>(`SELECT COUNT(*) AS n FROM votes WHERE threadId = ?`, threadId);
+  return { voted: removed.changes === 0, count: Number(count?.n ?? 0) };
 }
 
 export async function setSolution(viewerInput: Viewer | null, threadId: string, commentId: string | null): Promise<void> {
   const viewer = requireParticipant(viewerInput);
-  await mutate((db) => {
-    const thread = db.threads.find((t) => t.id === threadId);
-    if (!thread || thread.kind !== "discussion") throw new AppError("not_found", "Conversación no encontrada.");
-    if (thread.authorId !== viewer.user.id && !isModerator(viewer)) {
-      throw new AppError("forbidden", "Solo quien publicó la consulta o un moderador puede marcar la solución.");
-    }
-    if (commentId) {
-      const comment = db.comments.find((c) => c.id === commentId && c.threadId === threadId && c.moderation === "published");
-      if (!comment) throw new AppError("not_found", "Respuesta no encontrada.");
-      thread.solutionCommentId = commentId;
-      thread.status = "resolved";
-    } else {
-      thread.solutionCommentId = null;
-      thread.status = db.comments.some((c) => c.threadId === threadId && c.moderation === "published") ? "discussion" : "open";
-    }
-    thread.updatedAt = new Date().toISOString();
-    audit(db, viewer.user.id, commentId ? "solution.mark" : "solution.unmark", "thread", threadId);
-  });
+  const db = await getDb();
+  const thread = await db.first<{ authorId: string; kind: string }>(`SELECT authorId, kind FROM threads WHERE id = ?`, threadId);
+  if (!thread || thread.kind !== "discussion") throw new AppError("not_found", "Conversación no encontrada.");
+  if (thread.authorId !== viewer.user.id && !isModerator(viewer)) {
+    throw new AppError("forbidden", "Solo quien publicó la consulta o un moderador puede marcar la solución.");
+  }
+  const now = nowIso();
+  if (commentId) {
+    const ok = await db.first(`SELECT 1 AS x FROM comments WHERE id = ? AND threadId = ? AND moderation = 'published'`, commentId, threadId);
+    if (!ok) throw new AppError("not_found", "Respuesta no encontrada.");
+    await db.batch([
+      { sql: `UPDATE threads SET solutionCommentId = ?, status = 'resolved', updatedAt = ? WHERE id = ?`, params: [commentId, now, threadId] },
+      auditStmt(viewer.user.id, "solution.mark", "thread", threadId),
+    ]);
+  } else {
+    await db.batch([
+      {
+        sql: `UPDATE threads SET solutionCommentId = NULL, updatedAt = ?,
+                status = CASE WHEN EXISTS (SELECT 1 FROM comments WHERE threadId = ? AND moderation = 'published') THEN 'discussion' ELSE 'open' END
+              WHERE id = ?`,
+        params: [now, threadId, threadId],
+      },
+      auditStmt(viewer.user.id, "solution.unmark", "thread", threadId),
+    ]);
+  }
 }
 
 export async function changeThreadStatus(viewerInput: Viewer | null, threadId: string, status: ThreadStatus): Promise<void> {
   const viewer = requireParticipant(viewerInput);
-  await mutate((db) => {
-    const thread = db.threads.find((t) => t.id === threadId);
-    if (!thread) throw new AppError("not_found", "Publicación no encontrada.");
-    const moderator = isModerator(viewer);
-    const isAuthor = thread.authorId === viewer.user.id;
-    if (!moderator && !(isAuthor && (status === "resolved" || status === "discussion" || status === "open"))) {
-      throw new AppError("forbidden", "No tienes permisos para cambiar este estado.");
-    }
-    thread.status = status;
-    if (status !== "resolved") thread.solutionCommentId = null;
-    thread.updatedAt = new Date().toISOString();
-    audit(db, viewer.user.id, `status.${status}`, "thread", threadId);
-  });
+  const db = await getDb();
+  const thread = await db.first<{ authorId: string }>(`SELECT authorId FROM threads WHERE id = ?`, threadId);
+  if (!thread) throw new AppError("not_found", "Publicación no encontrada.");
+  const isAuthor = thread.authorId === viewer.user.id;
+  if (!isModerator(viewer) && !(isAuthor && (status === "resolved" || status === "discussion" || status === "open"))) {
+    throw new AppError("forbidden", "No tienes permisos para cambiar este estado.");
+  }
+  await db.batch([
+    {
+      sql: `UPDATE threads SET status = ?, solutionCommentId = CASE WHEN ? = 'resolved' THEN solutionCommentId ELSE NULL END, updatedAt = ? WHERE id = ?`,
+      params: [status, status, nowIso(), threadId],
+    },
+    auditStmt(viewer.user.id, `status.${status}`, "thread", threadId),
+  ]);
 }
 
 export const AUTO_HIDE_REPORTS = 3;
+
+const targetTable = (t: ReportTarget) => (t === "thread" ? "threads" : "comments");
 
 export async function reportContent(
   viewerInput: Viewer | null,
   input: { targetType: ReportTarget; targetId: string; reason: Report["reason"]; details: string },
 ): Promise<{ autoHidden: boolean }> {
   const viewer = requireParticipant(viewerInput);
-  return mutate((db) => {
-    const target =
-      input.targetType === "thread" ? db.threads.find((t) => t.id === input.targetId) : db.comments.find((c) => c.id === input.targetId);
-    if (!target) throw new AppError("not_found", "Contenido no encontrado.");
-    if (target.authorId === viewer.user.id) throw new AppError("forbidden", "No puedes reportar tu propio contenido.");
-    if (db.reports.some((r) => r.targetId === input.targetId && r.reporterId === viewer.user.id && r.status === "open")) {
-      throw new AppError("conflict", "Ya reportaste este contenido. El equipo de moderación lo revisará.");
-    }
-    if (countRecent(db.reports, (r) => r.reporterId === viewer.user.id, 3_600_000) >= 10) {
-      throw new AppError("rate_limited", "Has enviado muchos reportes en poco tiempo.");
-    }
-    db.reports.push({
-      id: randomUUID(),
-      targetType: input.targetType,
-      targetId: input.targetId,
-      reporterId: viewer.user.id,
-      reason: input.reason,
-      details: input.details,
-      status: "open",
-      resolvedBy: null,
-      resolvedAt: null,
-      createdAt: new Date().toISOString(),
-    });
-    const openReporters = new Set(db.reports.filter((r) => r.targetId === input.targetId && r.status === "open").map((r) => r.reporterId));
-    const autoHidden = openReporters.size >= AUTO_HIDE_REPORTS && target.moderation === "published";
-    if (autoHidden) {
-      target.moderation = "hidden";
-      audit(db, viewer.user.id, "auto_hide", input.targetType, input.targetId, `${openReporters.size} reportes`);
-    }
-    return { autoHidden };
-  });
+  const db = await getDb();
+  const table = targetTable(input.targetType);
+  const target = await db.first<{ authorId: string }>(`SELECT authorId FROM ${table} WHERE id = ?`, input.targetId);
+  if (!target) throw new AppError("not_found", "Contenido no encontrado.");
+  if (target.authorId === viewer.user.id) throw new AppError("forbidden", "No puedes reportar tu propio contenido.");
+  const recent = await db.first<{ n: number }>(`SELECT COUNT(*) AS n FROM reports WHERE reporterId = ? AND createdAt > ?`, viewer.user.id, isoAgo(3_600_000));
+  if (Number(recent?.n ?? 0) >= 10) throw new AppError("rate_limited", "Has enviado muchos reportes en poco tiempo.");
+  // El índice único parcial impide dos reportes abiertos de la misma persona.
+  const inserted = await db.run(
+    `INSERT OR IGNORE INTO reports (id, targetType, targetId, reporterId, reason, details, status, createdAt) VALUES (?, ?, ?, ?, ?, ?, 'open', ?)`,
+    uuid(),
+    input.targetType,
+    input.targetId,
+    viewer.user.id,
+    input.reason,
+    input.details,
+    nowIso(),
+  );
+  if (inserted.changes !== 1) throw new AppError("conflict", "Ya reportaste este contenido. El equipo de moderación lo revisará.");
+  // Ocultamiento preventivo atómico al alcanzar el umbral de personas distintas.
+  const hidden = await db.run(
+    `UPDATE ${table} SET moderation = 'hidden' WHERE id = ? AND moderation = 'published'
+       AND (SELECT COUNT(DISTINCT reporterId) FROM reports WHERE targetId = ? AND status = 'open') >= ?`,
+    input.targetId,
+    input.targetId,
+    AUTO_HIDE_REPORTS,
+  );
+  if (hidden.changes === 1) await db.batch([auditStmt(viewer.user.id, "auto_hide", input.targetType, input.targetId, `${AUTO_HIDE_REPORTS}+ reportes`)]);
+  return { autoHidden: hidden.changes === 1 };
 }
 
 /* ============================ Moderación ============================ */
 
 export type ModerationAction = "approve" | "reject" | "hide" | "restore" | "lock" | "unlock" | "archive";
 
+const resolveReportsStmt = (targetId: string, moderatorId: string): SqlStatement => ({
+  sql: `UPDATE reports SET status = 'resolved', resolvedBy = ?, resolvedAt = ? WHERE targetId = ? AND status = 'open'`,
+  params: [moderatorId, nowIso(), targetId],
+});
+
 export async function moderateThread(viewerInput: Viewer | null, threadId: string, action: ModerationAction, note: string | null = null): Promise<void> {
   const viewer = requireModerator(viewerInput);
-  await mutate((db) => {
-    const thread = db.threads.find((t) => t.id === threadId);
-    if (!thread) throw new AppError("not_found", "Publicación no encontrada.");
-    switch (action) {
-      case "approve":
-      case "restore": {
-        thread.moderation = "published";
-        thread.lastActivityAt = new Date().toISOString();
-        const author = db.users.find((u) => u.id === thread.authorId);
-        // Una publicación aprobada convierte al autor en miembro de confianza.
-        if (author && action === "approve") author.trustLevel = 1;
-        break;
-      }
-      case "reject":
-        thread.moderation = "rejected";
-        break;
-      case "hide":
-        thread.moderation = "hidden";
-        break;
-      case "lock":
-        thread.locked = true;
-        break;
-      case "unlock":
-        thread.locked = false;
-        break;
-      case "archive":
-        thread.status = "archived";
-        break;
-    }
-    thread.updatedAt = new Date().toISOString();
-    if (action === "approve" || action === "reject" || action === "hide" || action === "restore") resolveReportsFor(db, threadId, viewer.user.id);
-    audit(db, viewer.user.id, `thread.${action}`, "thread", threadId, note);
-  });
+  const db = await getDb();
+  const thread = await db.first<{ authorId: string }>(`SELECT authorId FROM threads WHERE id = ?`, threadId);
+  if (!thread) throw new AppError("not_found", "Publicación no encontrada.");
+  const now = nowIso();
+  const updates: Record<ModerationAction, string> = {
+    approve: `moderation = 'published', lastActivityAt = ?`,
+    restore: `moderation = 'published', lastActivityAt = ?`,
+    reject: `moderation = 'rejected', updatedAt = ?`,
+    hide: `moderation = 'hidden', updatedAt = ?`,
+    lock: `locked = 1, updatedAt = ?`,
+    unlock: `locked = 0, updatedAt = ?`,
+    archive: `status = 'archived', updatedAt = ?`,
+  };
+  const statements: SqlStatement[] = [{ sql: `UPDATE threads SET ${updates[action]} WHERE id = ?`, params: [now, threadId] }];
+  // Una publicación aprobada convierte al autor en miembro de confianza.
+  if (action === "approve") statements.push({ sql: `UPDATE users SET trustLevel = 1 WHERE id = ?`, params: [thread.authorId] });
+  if (["approve", "reject", "hide", "restore"].includes(action)) statements.push(resolveReportsStmt(threadId, viewer.user.id));
+  statements.push(auditStmt(viewer.user.id, `thread.${action}`, "thread", threadId, note));
+  await db.batch(statements);
 }
 
 export async function moderateComment(viewerInput: Viewer | null, commentId: string, action: "approve" | "reject" | "hide" | "restore"): Promise<void> {
   const viewer = requireModerator(viewerInput);
-  await mutate((db) => {
-    const comment = db.comments.find((c) => c.id === commentId);
-    if (!comment) throw new AppError("not_found", "Comentario no encontrado.");
-    comment.moderation = action === "approve" || action === "restore" ? "published" : action === "reject" ? "rejected" : "hidden";
-    const thread = db.threads.find((t) => t.id === comment.threadId);
-    if (thread) {
-      if (comment.moderation === "published") {
-        thread.lastActivityAt = new Date().toISOString();
-        if (thread.status === "open") thread.status = "discussion";
-      } else if (thread.solutionCommentId === comment.id) {
-        thread.solutionCommentId = null;
-        thread.status = "discussion";
-      }
-    }
-    if (action === "approve") {
-      const author = db.users.find((u) => u.id === comment.authorId);
-      if (author) author.trustLevel = 1;
-    }
-    resolveReportsFor(db, commentId, viewer.user.id);
-    audit(db, viewer.user.id, `comment.${action}`, "comment", commentId);
-  });
-}
-
-function resolveReportsFor(db: Database, targetId: string, moderatorId: string) {
-  const now = new Date().toISOString();
-  for (const r of db.reports) {
-    if (r.targetId === targetId && r.status === "open") {
-      r.status = "resolved";
-      r.resolvedBy = moderatorId;
-      r.resolvedAt = now;
-    }
+  const db = await getDb();
+  const comment = await db.first<{ threadId: string; authorId: string }>(`SELECT threadId, authorId FROM comments WHERE id = ?`, commentId);
+  if (!comment) throw new AppError("not_found", "Comentario no encontrado.");
+  const moderation = action === "approve" || action === "restore" ? "published" : action === "reject" ? "rejected" : "hidden";
+  const now = nowIso();
+  const statements: SqlStatement[] = [{ sql: `UPDATE comments SET moderation = ? WHERE id = ?`, params: [moderation, commentId] }];
+  if (moderation === "published") {
+    statements.push({
+      sql: `UPDATE threads SET lastActivityAt = ?, status = CASE WHEN status = 'open' THEN 'discussion' ELSE status END WHERE id = ?`,
+      params: [now, comment.threadId],
+    });
+  } else {
+    statements.push({
+      sql: `UPDATE threads SET solutionCommentId = NULL, status = 'discussion' WHERE id = ? AND solutionCommentId = ?`,
+      params: [comment.threadId, commentId],
+    });
   }
+  if (action === "approve") statements.push({ sql: `UPDATE users SET trustLevel = 1 WHERE id = ?`, params: [comment.authorId] });
+  statements.push(resolveReportsStmt(commentId, viewer.user.id), auditStmt(viewer.user.id, `comment.${action}`, "comment", commentId));
+  await db.batch(statements);
 }
 
 export async function dismissReports(viewerInput: Viewer | null, targetId: string): Promise<void> {
   const viewer = requireModerator(viewerInput);
-  await mutate((db) => {
-    const now = new Date().toISOString();
-    for (const r of db.reports) {
-      if (r.targetId === targetId && r.status === "open") {
-        r.status = "dismissed";
-        r.resolvedBy = viewer.user.id;
-        r.resolvedAt = now;
-      }
-    }
-    audit(db, viewer.user.id, "reports.dismiss", "target", targetId);
-  });
+  const db = await getDb();
+  await db.batch([
+    { sql: `UPDATE reports SET status = 'dismissed', resolvedBy = ?, resolvedAt = ? WHERE targetId = ? AND status = 'open'`, params: [viewer.user.id, nowIso(), targetId] },
+    auditStmt(viewer.user.id, "reports.dismiss", "target", targetId),
+  ]);
 }
 
 export interface QueueItem {
@@ -587,45 +615,39 @@ export interface QueueItem {
 
 export async function moderationQueue(viewerInput: Viewer | null): Promise<{ pending: QueueItem[]; reported: QueueItem[] }> {
   requireModerator(viewerInput);
-  const db = await readDb();
-  const reportsFor = (id: string) =>
-    db.reports.filter((r) => r.targetId === id && r.status === "open").map((r) => ({ reason: r.reason, details: r.details, createdAt: r.createdAt }));
+  const db = await getDb();
+  const reports = await db.all<{ targetId: string; reason: Report["reason"]; details: string; createdAt: string }>(
+    `SELECT targetId, reason, details, createdAt FROM reports WHERE status = 'open' ORDER BY createdAt DESC`,
+  );
+  const reportsFor = (id: string) => reports.filter((r) => r.targetId === id).map(({ targetId: _t, ...r }) => r);
+  const reportedIds = new Set(reports.map((r) => r.targetId));
 
-  const threadItem = (t: Thread): QueueItem => ({
-    targetType: "thread",
-    id: t.id,
-    threadId: t.id,
-    threadKind: t.kind,
-    title: t.title,
-    body: t.body,
-    author: authorOf(db, t.authorId),
-    moderation: t.moderation,
-    createdAt: t.createdAt,
-    reports: reportsFor(t.id),
+  type Row = { id: string; threadId: string; threadKind: ThreadKind; title: string; body: string; moderation: Moderation; createdAt: string; handle: string | null; displayName: string | null; specialty: string | null };
+  const threads = await db.all<Row>(
+    `SELECT t.id, t.id AS threadId, t.kind AS threadKind, t.title, t.body, t.moderation, t.createdAt, p.handle, p.displayName, p.specialty
+       FROM threads t LEFT JOIN profiles p ON p.userId = t.authorId
+      WHERE t.moderation = 'pending' OR t.id IN (SELECT targetId FROM reports WHERE status = 'open')`,
+  );
+  const comments = await db.all<Row>(
+    `SELECT c.id, c.threadId, t.kind AS threadKind, ('Comentario en «' || t.title || '»') AS title, c.body, c.moderation, c.createdAt, p.handle, p.displayName, p.specialty
+       FROM comments c JOIN threads t ON t.id = c.threadId LEFT JOIN profiles p ON p.userId = c.authorId
+      WHERE c.moderation = 'pending' OR c.id IN (SELECT targetId FROM reports WHERE status = 'open')`,
+  );
+  const toItem = (targetType: ReportTarget) => (r: Row): QueueItem => ({
+    targetType,
+    id: r.id,
+    threadId: r.threadId,
+    threadKind: r.threadKind,
+    title: r.title,
+    body: r.body,
+    author: author(r),
+    moderation: r.moderation,
+    createdAt: r.createdAt,
+    reports: reportsFor(r.id),
   });
-  const commentItem = (c: Comment): QueueItem => ({
-    targetType: "comment",
-    id: c.id,
-    threadId: c.threadId,
-    threadKind: db.threads.find((t) => t.id === c.threadId)?.kind ?? "discussion",
-    title: `Comentario en «${db.threads.find((t) => t.id === c.threadId)?.title ?? "conversación"}»`,
-    body: c.body,
-    author: authorOf(db, c.authorId),
-    moderation: c.moderation,
-    createdAt: c.createdAt,
-    reports: reportsFor(c.id),
-  });
-
-  const pending = [
-    ...db.threads.filter((t) => t.moderation === "pending").map(threadItem),
-    ...db.comments.filter((c) => c.moderation === "pending").map(commentItem),
-  ].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-
-  const reportedIds = new Set(db.reports.filter((r) => r.status === "open").map((r) => r.targetId));
-  const reported = [
-    ...db.threads.filter((t) => reportedIds.has(t.id) && t.moderation !== "pending").map(threadItem),
-    ...db.comments.filter((c) => reportedIds.has(c.id) && c.moderation !== "pending").map(commentItem),
-  ].sort((a, b) => b.reports.length - a.reports.length);
-
-  return { pending, reported };
+  const all = [...threads.map(toItem("thread")), ...comments.map(toItem("comment"))];
+  return {
+    pending: all.filter((i) => i.moderation === "pending").sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+    reported: all.filter((i) => i.moderation !== "pending" && reportedIds.has(i.id)).sort((a, b) => b.reports.length - a.reports.length),
+  };
 }

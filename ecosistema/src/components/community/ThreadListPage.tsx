@@ -2,7 +2,7 @@ import Link from "next/link";
 import { categoryName, communityCategories } from "@/content/community";
 import { getViewer } from "@/server/auth/session";
 import { listOwnUnpublished, listThreads, type ThreadSort } from "@/server/services/community";
-import type { ThreadStatus } from "@/server/store/types";
+import type { ThreadStatus } from "@/server/db/types";
 import { EmptyState, PageHero } from "@/components/ui/primitives";
 import { CategoryPanel, TagsPanel } from "./Sidebar";
 import { ThreadRow } from "./ThreadRow";

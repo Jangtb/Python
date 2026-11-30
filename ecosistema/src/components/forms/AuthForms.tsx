@@ -4,29 +4,24 @@ import Link from "next/link";
 import { useActionState } from "react";
 import { communityGuidelines } from "@/content/community";
 import { idleState, type ActionState } from "@/lib/action-state";
-import { loginAction, registerAction, requestResetAction, resetPasswordAction, updateProfileAction } from "@/server/actions/auth";
+import { registerAction, requestLoginAction, updateProfileAction } from "@/server/actions/auth";
 import { AntiSpamFields, Field, FormStatus, SubmitButton, valueOf } from "./fields";
 import { useTrackedAction } from "./useTrackedAction";
 
 export function LoginForm({ next }: { next: string }) {
-  const [state, action] = useActionState(loginAction, idleState);
-  const e = state.fieldErrors ?? {};
+  const [state, action] = useActionState(requestLoginAction, idleState);
+  if (state.status === "success") return <FormStatus state={state} successTitle="Revisa tu correo" />;
   return (
     <form action={action} className="form" noValidate>
       <input type="hidden" name="next" value={next} />
+      <AntiSpamFields />
       <FormStatus state={state} />
-      <Field id="email" label="Correo" error={e.email}>
+      <Field id="email" label="Correo" hint="Te enviaremos un enlace para entrar. No necesitas contraseña." error={state.fieldErrors?.email}>
         {(aria) => <input {...aria} name="email" type="email" className="input" autoComplete="email" required defaultValue={valueOf(state, "email")} />}
       </Field>
-      <Field id="password" label="Contraseña" error={e.password}>
-        {(aria) => <input {...aria} name="password" type="password" className="input" autoComplete="current-password" required />}
-      </Field>
-      <SubmitButton className="btn btn--accent btn--block" pendingLabel="Ingresando…">
-        Ingresar
+      <SubmitButton className="btn btn--accent btn--block" pendingLabel="Enviando…">
+        Enviarme un enlace de acceso
       </SubmitButton>
-      <p className="small muted" style={{ textAlign: "center" }}>
-        <Link href="/cuenta/recuperar">¿Olvidaste tu contraseña?</Link>
-      </p>
     </form>
   );
 }
@@ -36,16 +31,12 @@ export function RegisterForm({ next }: { next: string }) {
   const e = state.fieldErrors ?? {};
   if (state.status === "success") {
     return (
-      <div className="stack">
-        <FormStatus state={state} successTitle="¡Bienvenida, bienvenido!" />
-        <Link href={next} className="btn btn--accent">
-          Continuar
-        </Link>
-      </div>
+      <FormStatus state={state} successTitle="¡Ya casi! Revisa tu correo" />
     );
   }
   return (
     <form action={action} className="form" noValidate>
+      <input type="hidden" name="next" value={next} />
       <AntiSpamFields />
       <FormStatus state={state} />
       <Field id="displayName" label="Nombre visible" hint="Así te verán en la comunidad." error={e.displayName}>
@@ -56,9 +47,6 @@ export function RegisterForm({ next }: { next: string }) {
       </Field>
       <Field id="email" label="Correo" hint="No se muestra públicamente." error={e.email}>
         {(aria) => <input {...aria} name="email" type="email" className="input" autoComplete="email" required defaultValue={valueOf(state, "email")} />}
-      </Field>
-      <Field id="password" label="Contraseña" hint="Mínimo 10 caracteres. Una frase larga es más segura y fácil de recordar." error={e.password}>
-        {(aria) => <input {...aria} name="password" type="password" className="input" autoComplete="new-password" required minLength={10} />}
       </Field>
       <details className="disclosure panel">
         <summary className="field__label">Normas de la comunidad</summary>
@@ -82,47 +70,16 @@ export function RegisterForm({ next }: { next: string }) {
   );
 }
 
-export function ResetRequestForm() {
-  const [state, action] = useActionState(requestResetAction, idleState);
-  if (state.status === "success") return <FormStatus state={state} />;
-  return (
-    <form action={action} className="form" noValidate>
-      <AntiSpamFields />
-      <FormStatus state={state} />
-      <Field id="email" label="Correo de tu cuenta" error={state.fieldErrors?.email}>
-        {(aria) => <input {...aria} name="email" type="email" className="input" autoComplete="email" required defaultValue={valueOf(state, "email")} />}
-      </Field>
-      <SubmitButton className="btn btn--accent btn--block">Enviar enlace</SubmitButton>
-    </form>
-  );
-}
-
-export function ResetPasswordForm({ token }: { token: string }) {
-  const [state, action] = useActionState(resetPasswordAction, idleState);
-  const e = state.fieldErrors ?? {};
-  return (
-    <form action={action} className="form" noValidate>
-      <input type="hidden" name="token" value={token} />
-      <FormStatus state={state} />
-      <Field id="password" label="Nueva contraseña" hint="Mínimo 10 caracteres." error={e.password}>
-        {(aria) => <input {...aria} name="password" type="password" className="input" autoComplete="new-password" required minLength={10} />}
-      </Field>
-      <Field id="confirm" label="Repite la contraseña" error={e.confirm}>
-        {(aria) => <input {...aria} name="confirm" type="password" className="input" autoComplete="new-password" required />}
-      </Field>
-      <SubmitButton className="btn btn--accent btn--block">Guardar contraseña</SubmitButton>
-    </form>
-  );
-}
-
 /** Confirmación explícita (POST) de un enlace recibido por correo. */
 export function TokenConfirmForm({
   token,
   action,
   label,
   successLink,
+  extra = {},
 }: {
   token: string;
+  extra?: Record<string, string>;
   action: (prev: ActionState, formData: FormData) => Promise<ActionState>;
   label: string;
   successLink?: { href: string; label: string };
@@ -143,6 +100,9 @@ export function TokenConfirmForm({
   return (
     <form action={formAction} className="form">
       <input type="hidden" name="token" value={token} />
+      {Object.entries(extra).map(([k, v]) => (
+        <input key={k} type="hidden" name={k} value={v} />
+      ))}
       <FormStatus state={state} />
       <SubmitButton className="btn btn--accent btn--block">{label}</SubmitButton>
     </form>

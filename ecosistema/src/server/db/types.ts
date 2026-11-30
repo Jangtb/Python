@@ -1,6 +1,6 @@
 /**
- * Modelo de datos del ecosistema. Refleja 1:1 el esquema PostgreSQL de
- * supabase/migrations/0001_init.sql (snake_case allí, camelCase aquí).
+ * Modelo de datos del ecosistema. Refleja 1:1 el esquema D1 (SQLite) de
+ * ./schema.ts: mismas columnas, en camelCase.
  */
 
 export type Role = "member" | "moderator" | "admin";
@@ -9,12 +9,13 @@ export type ISODate = string;
 export interface User {
   id: string;
   email: string;
-  passwordHash: string;
   role: Role;
   status: "active" | "suspended";
   emailVerifiedAt: ISODate | null;
   /** 0 = recién llegado (sus publicaciones requieren revisión), 1 = confiable */
   trustLevel: 0 | 1;
+  /** Cuenta ficticia de los datos de ejemplo (no puede iniciar sesión). */
+  isDemo: boolean;
   createdAt: ISODate;
 }
 
@@ -43,7 +44,7 @@ export interface Session {
   expiresAt: ISODate;
 }
 
-export type TokenPurpose = "verify_email" | "reset_password" | "newsletter_confirm";
+export type TokenPurpose = "login" | "newsletter_confirm";
 
 export interface OneTimeToken {
   id: string; // sha256 del token
@@ -182,45 +183,19 @@ export interface AuditEntry {
 
 export interface OutboxEmail {
   id: string;
-  to: string;
+  recipient: string;
   subject: string;
-  text: string;
+  body: string;
   createdAt: ISODate;
   delivered: "resend" | "local";
 }
 
-export interface Database {
-  version: number;
+/** Datos de ejemplo que se siembran en una base nueva. */
+export interface SeedData {
   users: User[];
   profiles: Profile[];
-  sessions: Session[];
-  tokens: OneTimeToken[];
   threads: Thread[];
   comments: Comment[];
   votes: Vote[];
   events: CommunityEvent[];
-  registrations: Registration[];
-  reports: Report[];
-  contactRequests: ContactRequest[];
-  subscribers: Subscriber[];
-  audit: AuditEntry[];
-  outbox: OutboxEmail[];
 }
-
-export const emptyDatabase = (): Database => ({
-  version: 1,
-  users: [],
-  profiles: [],
-  sessions: [],
-  tokens: [],
-  threads: [],
-  comments: [],
-  votes: [],
-  events: [],
-  registrations: [],
-  reports: [],
-  contactRequests: [],
-  subscribers: [],
-  audit: [],
-  outbox: [],
-});

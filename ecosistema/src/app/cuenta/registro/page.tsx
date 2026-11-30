@@ -11,7 +11,7 @@ export default async function RegisterPage({ searchParams }: { searchParams: Pro
   return (
     <AuthShell
       title="Únete a la Comunidad de Datos"
-      lead="Es gratis. Confirmarás tu correo para poder publicar, comentar e inscribirte en eventos."
+      lead="Es gratis y sin contraseñas: entras con un enlace que llega a tu correo."
       footer={
         <>
           ¿Ya tienes cuenta? <Link href={`/cuenta/ingresar?next=${encodeURIComponent(target)}`}>Ingresar</Link>

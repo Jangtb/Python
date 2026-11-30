@@ -19,7 +19,7 @@ import {
   type ModerationAction,
 } from "@/server/services/community";
 import { cancelRegistration, registerForEvent } from "@/server/services/events";
-import type { Report, ThreadStatus } from "@/server/store/types";
+import type { Report, ThreadStatus } from "@/server/db/types";
 import { commentSchema, proposalSchema, reportSchema, threadSchema } from "@/validation/schemas";
 import { runAction } from "./run";
 

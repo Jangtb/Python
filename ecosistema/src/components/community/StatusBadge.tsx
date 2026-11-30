@@ -1,5 +1,5 @@
 import { threadStatusLabels } from "@/content/community";
-import type { Moderation, ThreadStatus } from "@/server/store/types";
+import type { Moderation, ThreadStatus } from "@/server/db/types";
 
 const statusClass: Record<ThreadStatus, string> = {
   open: "badge--open",

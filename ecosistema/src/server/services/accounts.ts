@@ -1,201 +1,177 @@
 import "server-only";
-import { randomUUID } from "node:crypto";
 import { site } from "@/config/site";
 import { serverEnv } from "@/config/env";
-import { createToken, hashPassword, sha256, verifyPassword } from "@/server/auth/crypto";
+import { createToken, sha256, uuid } from "@/server/auth/crypto";
+import { bool, getDb, json, nowIso, type SqlDb } from "@/server/db";
+import type { Profile, ProfileLink, TokenPurpose, User } from "@/server/db/types";
 import { AppError } from "@/server/errors";
 import { devLinkIfLocal, sendEmail } from "@/server/integrations/email";
-import { mutate, readDb } from "@/server/store/local-store";
-import type { Database, Profile, TokenPurpose, User } from "@/server/store/types";
+
+/**
+ * Cuentas sin contraseña: el acceso es un enlace de un solo uso enviado al
+ * correo. Usarlo demuestra el control de la casilla (verifica el correo) e
+ * inicia una sesión. Evita almacenar contraseñas y el costo de CPU de
+ * hashearlas, que excede los límites del plan gratuito de Workers.
+ */
 
 export const SESSION_TTL_MS = 30 * 86_400_000;
-const VERIFY_TTL_MS = 48 * 3_600_000;
-const RESET_TTL_MS = 60 * 60_000;
+const LOGIN_TTL_MS = 30 * 60_000;
+const REGISTER_TTL_MS = 48 * 3_600_000;
 
 export interface Viewer {
   user: User;
   profile: Profile;
 }
 
-function issueToken(db: Database, purpose: TokenPurpose, subject: string, ttlMs: number): string {
+export type UserRow = Omit<User, "isDemo" | "trustLevel"> & { isDemo: number; trustLevel: number };
+export type ProfileRow = Omit<Profile, "interests" | "links"> & { interests: string; links: string };
+
+export function mapUser(r: UserRow): User {
+  return { ...r, trustLevel: r.trustLevel === 1 ? 1 : 0, isDemo: bool(r.isDemo) };
+}
+
+export function mapProfile(r: ProfileRow): Profile {
+  return { ...r, interests: json<string[]>(r.interests, []), links: json<ProfileLink[]>(r.links, []) };
+}
+
+async function issueToken(db: SqlDb, purpose: TokenPurpose, subject: string, ttlMs: number): Promise<string> {
   const token = createToken();
   const now = Date.now();
-  // Invalida tokens anteriores del mismo propósito para este sujeto.
-  for (const t of db.tokens) if (t.purpose === purpose && t.subject === subject && !t.usedAt) t.usedAt = new Date(now).toISOString();
-  db.tokens.push({
-    id: sha256(token),
-    purpose,
-    subject,
-    expiresAt: new Date(now + ttlMs).toISOString(),
-    usedAt: null,
-    createdAt: new Date(now).toISOString(),
-  });
-  // Limpieza de tokens vencidos.
-  db.tokens = db.tokens.filter((t) => Date.parse(t.expiresAt) > now - 7 * 86_400_000);
+  await db.batch([
+    // Invalida enlaces anteriores del mismo tipo y limpia los vencidos.
+    { sql: `UPDATE tokens SET usedAt = ? WHERE purpose = ? AND subject = ? AND usedAt IS NULL`, params: [new Date(now).toISOString(), purpose, subject] },
+    { sql: `DELETE FROM tokens WHERE expiresAt < ?`, params: [new Date(now - 7 * 86_400_000).toISOString()] },
+    {
+      sql: `INSERT INTO tokens (id, purpose, subject, expiresAt, usedAt, createdAt) VALUES (?, ?, ?, ?, NULL, ?)`,
+      params: [await sha256(token), purpose, subject, new Date(now + ttlMs).toISOString(), new Date(now).toISOString()],
+    },
+  ]);
   return token;
 }
 
-function consumeToken(db: Database, purpose: TokenPurpose, token: string): string {
-  const row = db.tokens.find((t) => t.id === sha256(token) && t.purpose === purpose);
-  if (!row || row.usedAt || Date.parse(row.expiresAt) < Date.now()) {
-    throw new AppError("validation", "El enlace no es válido o ya expiró. Solicita uno nuevo.");
-  }
-  row.usedAt = new Date().toISOString();
-  return row.subject;
+/** Consume un token de forma atómica: solo una petición puede usarlo. */
+export async function consumeToken(db: SqlDb, purpose: TokenPurpose, token: string): Promise<string> {
+  const id = await sha256(token);
+  const now = nowIso();
+  const res = await db.run(`UPDATE tokens SET usedAt = ? WHERE id = ? AND purpose = ? AND usedAt IS NULL AND expiresAt > ?`, now, id, purpose, now);
+  if (res.changes !== 1) throw new AppError("validation", "El enlace no es válido o ya fue usado. Solicita uno nuevo.");
+  const row = await db.first<{ subject: string }>(`SELECT subject FROM tokens WHERE id = ?`, id);
+  return row!.subject;
 }
+
+async function recentTokens(db: SqlDb, purpose: TokenPurpose, subject: string): Promise<number> {
+  const row = await db.first<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM tokens WHERE purpose = ? AND subject = ? AND createdAt > ?`,
+    purpose,
+    subject,
+    new Date(Date.now() - 3_600_000).toISOString(),
+  );
+  return row?.n ?? 0;
+}
+
+const loginLink = (token: string) => `${site.url}/cuenta/acceder?token=${encodeURIComponent(token)}`;
 
 export interface RegisterInput {
   displayName: string;
   handle: string;
   email: string;
-  password: string;
 }
 
 export async function registerAccount(input: RegisterInput): Promise<{ userId: string; devLink?: string }> {
-  const passwordHash = await hashPassword(input.password);
-  const { userId, token } = await mutate((db) => {
-    if (db.users.some((u) => u.email === input.email)) {
-      throw new AppError("conflict", "Ya existe una cuenta con ese correo. Inicia sesión o recupera tu contraseña.", {
-        email: "Este correo ya está registrado.",
-      });
-    }
-    if (db.profiles.some((p) => p.handle === input.handle)) {
-      throw new AppError("conflict", "Ese nombre de usuario ya está en uso.", { handle: "Ese nombre de usuario ya está en uso." });
-    }
-    const now = new Date().toISOString();
-    const id = randomUUID();
-    const isAdmin = serverEnv.adminEmails.includes(input.email);
-    db.users.push({
-      id,
-      email: input.email,
-      passwordHash,
-      role: isAdmin ? "admin" : "member",
-      status: "active",
-      emailVerifiedAt: null,
-      trustLevel: isAdmin ? 1 : 0,
-      createdAt: now,
-    });
-    db.profiles.push({
-      userId: id,
-      handle: input.handle,
-      displayName: input.displayName,
-      bio: "",
-      specialty: "",
-      interests: [],
-      organization: null,
-      links: [],
-      updatedAt: now,
-    });
-    return { userId: id, token: issueToken(db, "verify_email", id, VERIFY_TTL_MS) };
-  });
-
-  const link = `${site.url}/cuenta/verificar?token=${encodeURIComponent(token)}`;
+  const db = await getDb();
+  if (await db.first(`SELECT 1 AS x FROM users WHERE email = ?`, input.email)) {
+    throw new AppError("conflict", "Ya existe una cuenta con ese correo. Ingresa con un enlace de acceso.", { email: "Este correo ya está registrado." });
+  }
+  if (await db.first(`SELECT 1 AS x FROM profiles WHERE handle = ?`, input.handle)) {
+    throw new AppError("conflict", "Ese nombre de usuario ya está en uso.", { handle: "Ese nombre de usuario ya está en uso." });
+  }
+  const id = uuid();
+  const now = nowIso();
+  const isAdmin = serverEnv.adminEmails.includes(input.email);
+  try {
+    await db.batch([
+      {
+        sql: `INSERT INTO users (id, email, role, status, emailVerifiedAt, trustLevel, isDemo, createdAt) VALUES (?, ?, ?, 'active', NULL, ?, 0, ?)`,
+        params: [id, input.email, isAdmin ? "admin" : "member", isAdmin ? 1 : 0, now],
+      },
+      { sql: `INSERT INTO profiles (userId, handle, displayName, updatedAt) VALUES (?, ?, ?, ?)`, params: [id, input.handle, input.displayName, now] },
+    ]);
+  } catch {
+    // Carrera con otro registro simultáneo (restricción UNIQUE).
+    throw new AppError("conflict", "Ese correo o nombre de usuario acaba de ser registrado. Prueba con otro.");
+  }
+  const token = await issueToken(db, "login", id, REGISTER_TTL_MS);
+  const link = loginLink(token);
   const result = await sendEmail({
     to: input.email,
-    subject: "Confirma tu correo · Comunidad de Datos",
-    text: `Hola ${input.displayName}:\n\nPara activar tu participación en la Comunidad de Datos, confirma tu correo en este enlace (válido por 48 horas):\n\n${link}\n\nSi no creaste esta cuenta, ignora este mensaje.`,
+    subject: "Activa tu cuenta · Comunidad de Datos",
+    text: `Hola ${input.displayName}:\n\nPara confirmar tu correo y entrar a la Comunidad de Datos, abre este enlace (válido por 48 horas):\n\n${link}\n\nSi no creaste esta cuenta, ignora este mensaje.`,
   });
-  return { userId, devLink: devLinkIfLocal(result, link) };
+  return { userId: id, devLink: devLinkIfLocal(result, link) };
 }
 
-export async function resendVerification(userId: string): Promise<{ devLink?: string }> {
-  const { email, name, token } = await mutate((db) => {
-    const user = db.users.find((u) => u.id === userId);
-    if (!user) throw new AppError("not_found", "Cuenta no encontrada.");
-    if (user.emailVerifiedAt) throw new AppError("conflict", "Tu correo ya está verificado.");
-    const recent = db.tokens.filter(
-      (t) => t.subject === userId && t.purpose === "verify_email" && Date.now() - Date.parse(t.createdAt) < 3_600_000,
-    );
-    if (recent.length >= 3) throw new AppError("rate_limited", "Ya enviamos varios enlaces. Revisa tu bandeja o espera una hora.");
-    const profile = db.profiles.find((p) => p.userId === userId);
-    return { email: user.email, name: profile?.displayName ?? "", token: issueToken(db, "verify_email", userId, VERIFY_TTL_MS) };
-  });
-  const link = `${site.url}/cuenta/verificar?token=${encodeURIComponent(token)}`;
+/** Envía un enlace de acceso. La respuesta es idéntica exista o no la cuenta (evita enumerar correos). */
+export async function requestLoginLink(email: string): Promise<{ devLink?: string }> {
+  const db = await getDb();
+  const user = await db.first<{ id: string; status: string; isDemo: number }>(`SELECT id, status, isDemo FROM users WHERE email = ?`, email);
+  if (!user || user.status !== "active" || bool(user.isDemo)) return {};
+  if ((await recentTokens(db, "login", user.id)) >= 5) {
+    throw new AppError("rate_limited", "Ya enviamos varios enlaces en la última hora. Revisa tu bandeja de entrada.");
+  }
+  const token = await issueToken(db, "login", user.id, LOGIN_TTL_MS);
+  const link = loginLink(token);
   const result = await sendEmail({
     to: email,
-    subject: "Confirma tu correo · Comunidad de Datos",
-    text: `Hola ${name}:\n\nEste es tu nuevo enlace para confirmar tu correo (válido por 48 horas):\n\n${link}`,
+    subject: "Tu enlace de acceso · Datos con Datos",
+    text: `Usa este enlace para entrar (válido por 30 minutos y por una sola vez):\n\n${link}\n\nSi no lo solicitaste, ignora este mensaje: nadie puede entrar sin acceso a tu correo.`,
   });
   return { devLink: devLinkIfLocal(result, link) };
 }
 
-export async function verifyEmail(token: string): Promise<void> {
-  await mutate((db) => {
-    const userId = consumeToken(db, "verify_email", token);
-    const user = db.users.find((u) => u.id === userId);
-    if (!user) throw new AppError("not_found", "Cuenta no encontrada.");
-    user.emailVerifiedAt ??= new Date().toISOString();
-  });
-}
-
-export async function authenticate(email: string, password: string): Promise<User> {
-  const db = await readDb();
-  const user = db.users.find((u) => u.email === email);
-  // Se verifica siempre una contraseña para no revelar por tiempo si el correo existe.
-  const ok = await verifyPassword(password, user?.passwordHash ?? "scrypt$16384$8$1$AAAAAAAAAAAAAAAAAAAAAA==$AAAA");
-  if (!user || !ok) throw new AppError("unauthenticated", "Correo o contraseña incorrectos.");
-  if (user.status === "suspended") throw new AppError("forbidden", "Esta cuenta está suspendida. Escríbenos si crees que es un error.");
-  return user;
+/** Consume el enlace, confirma el correo y devuelve el usuario para iniciar sesión. */
+export async function consumeLoginLink(token: string): Promise<string> {
+  const db = await getDb();
+  const userId = await consumeToken(db, "login", token);
+  const user = await db.first<{ status: string }>(`SELECT status FROM users WHERE id = ?`, userId);
+  if (!user) throw new AppError("not_found", "Cuenta no encontrada.");
+  if (user.status !== "active") throw new AppError("forbidden", "Esta cuenta está suspendida. Escríbenos si crees que es un error.");
+  await db.run(`UPDATE users SET emailVerifiedAt = COALESCE(emailVerifiedAt, ?) WHERE id = ?`, nowIso(), userId);
+  return userId;
 }
 
 export async function createSession(userId: string): Promise<{ token: string; expiresAt: Date }> {
+  const db = await getDb();
   const token = createToken();
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
-  await mutate((db) => {
-    const now = Date.now();
-    db.sessions = db.sessions.filter((s) => Date.parse(s.expiresAt) > now);
-    db.sessions.push({ id: sha256(token), userId, createdAt: new Date(now).toISOString(), expiresAt: expiresAt.toISOString() });
-  });
+  await db.batch([
+    { sql: `DELETE FROM sessions WHERE expiresAt < ?`, params: [nowIso()] },
+    { sql: `INSERT INTO sessions (id, userId, createdAt, expiresAt) VALUES (?, ?, ?, ?)`, params: [await sha256(token), userId, nowIso(), expiresAt.toISOString()] },
+  ]);
   return { token, expiresAt };
 }
 
 export async function destroySession(token: string): Promise<void> {
-  const id = sha256(token);
-  await mutate((db) => {
-    db.sessions = db.sessions.filter((s) => s.id !== id);
-  });
+  const db = await getDb();
+  await db.run(`DELETE FROM sessions WHERE id = ?`, await sha256(token));
 }
 
 export async function viewerFromSessionToken(token: string | undefined): Promise<Viewer | null> {
   if (!token) return null;
-  const db = await readDb();
-  const session = db.sessions.find((s) => s.id === sha256(token));
-  if (!session || Date.parse(session.expiresAt) < Date.now()) return null;
-  const user = db.users.find((u) => u.id === session.userId);
-  const profile = db.profiles.find((p) => p.userId === session.userId);
-  if (!user || !profile || user.status !== "active") return null;
-  return { user, profile };
-}
-
-export async function requestPasswordReset(email: string): Promise<{ devLink?: string }> {
-  const issued = await mutate((db) => {
-    const user = db.users.find((u) => u.email === email && u.status === "active" && !u.passwordHash.startsWith("disabled:"));
-    if (!user) return null;
-    return { token: issueToken(db, "reset_password", user.id, RESET_TTL_MS), email: user.email };
-  });
-  // Respuesta idéntica exista o no la cuenta (evita enumeración de correos).
-  if (!issued) return {};
-  const link = `${site.url}/cuenta/restablecer?token=${encodeURIComponent(issued.token)}`;
-  const result = await sendEmail({
-    to: issued.email,
-    subject: "Restablece tu contraseña · Datos con Datos",
-    text: `Recibimos una solicitud para restablecer tu contraseña. Usa este enlace (válido por 60 minutos):\n\n${link}\n\nSi no fuiste tú, ignora este mensaje: tu contraseña no cambiará.`,
-  });
-  return { devLink: devLinkIfLocal(result, link) };
-}
-
-export async function resetPassword(token: string, password: string): Promise<void> {
-  const passwordHash = await hashPassword(password);
-  await mutate((db) => {
-    const userId = consumeToken(db, "reset_password", token);
-    const user = db.users.find((u) => u.id === userId);
-    if (!user) throw new AppError("not_found", "Cuenta no encontrada.");
-    user.passwordHash = passwordHash;
-    // Haber recibido el correo demuestra control de la casilla.
-    user.emailVerifiedAt ??= new Date().toISOString();
-    // Cierra todas las sesiones abiertas.
-    db.sessions = db.sessions.filter((s) => s.userId !== userId);
-  });
+  const db = await getDb();
+  const row = await db.first<UserRow & Omit<ProfileRow, "userId">>(
+    `SELECT u.id, u.email, u.role, u.status, u.emailVerifiedAt, u.trustLevel, u.isDemo, u.createdAt,
+            p.handle, p.displayName, p.bio, p.specialty, p.interests, p.organization, p.links, p.updatedAt
+       FROM sessions s JOIN users u ON u.id = s.userId JOIN profiles p ON p.userId = u.id
+      WHERE s.id = ? AND s.expiresAt > ? AND u.status = 'active'`,
+    await sha256(token),
+    nowIso(),
+  );
+  if (!row) return null;
+  const { handle, displayName, bio, specialty, interests, organization, links, updatedAt, ...user } = row;
+  return {
+    user: mapUser(user),
+    profile: mapProfile({ userId: user.id, handle, displayName, bio, specialty, interests, organization, links, updatedAt }),
+  };
 }
 
 export interface ProfileInput {
@@ -209,18 +185,21 @@ export interface ProfileInput {
 }
 
 export async function updateProfile(userId: string, input: ProfileInput): Promise<void> {
-  await mutate((db) => {
-    const profile = db.profiles.find((p) => p.userId === userId);
-    if (!profile) throw new AppError("not_found", "Perfil no encontrado.");
-    profile.displayName = input.displayName;
-    profile.bio = input.bio;
-    profile.specialty = input.specialty;
-    profile.interests = input.interests;
-    profile.organization = input.organization;
-    profile.links = [
-      ...(input.linkedin ? [{ label: "LinkedIn", url: input.linkedin }] : []),
-      ...(input.website ? [{ label: "Sitio web", url: input.website }] : []),
-    ];
-    profile.updatedAt = new Date().toISOString();
-  });
+  const db = await getDb();
+  const links: ProfileLink[] = [
+    ...(input.linkedin ? [{ label: "LinkedIn", url: input.linkedin }] : []),
+    ...(input.website ? [{ label: "Sitio web", url: input.website }] : []),
+  ];
+  const res = await db.run(
+    `UPDATE profiles SET displayName = ?, bio = ?, specialty = ?, interests = ?, organization = ?, links = ?, updatedAt = ? WHERE userId = ?`,
+    input.displayName,
+    input.bio,
+    input.specialty,
+    JSON.stringify(input.interests),
+    input.organization,
+    JSON.stringify(links),
+    nowIso(),
+    userId,
+  );
+  if (res.changes !== 1) throw new AppError("not_found", "Perfil no encontrado.");
 }

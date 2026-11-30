@@ -1,14 +1,15 @@
 import "server-only";
 import { integrations, serverEnv } from "@/config/env";
 import { AppError } from "./errors";
+import { getDb } from "./db";
 
 /**
  * Controles antispam en capas:
  *  1. Honeypot (campo oculto que un humano no completa).
  *  2. Tiempo mínimo de llenado (los bots envían en milisegundos).
  *  3. Cloudflare Turnstile, si está configurado.
- *  4. Límites de frecuencia (en memoria para formularios públicos, persistentes
- *     en la base para acciones de miembros).
+ *  4. Límites de frecuencia persistentes en la base (por IP en formularios
+ *     públicos, por usuario en acciones de miembros).
  *  5. Heurísticas de contenido (exceso de enlaces, texto repetido).
  */
 
@@ -41,24 +42,19 @@ export async function verifyTurnstile(form: Record<string, string>, ip: string |
   if (!data.success) throw new AppError("spam", "La verificación antispam falló. Inténtalo nuevamente.");
 }
 
-/* — Límite de frecuencia en memoria (por instancia) para formularios públicos — */
-const buckets = new Map<string, number[]>();
-
-export function rateLimit(key: string, max: number, windowMs: number): void {
+/* — Límite de frecuencia persistente (compartido entre instancias del Worker) — */
+export async function rateLimit(key: string, max: number, windowMs: number): Promise<void> {
+  const db = await getDb();
   const now = Date.now();
-  const hits = (buckets.get(key) ?? []).filter((t) => now - t < windowMs);
-  if (hits.length >= max) {
+  const row = await db.first<{ n: number }>(`SELECT COUNT(*) AS n FROM rate_limits WHERE key = ? AND at > ?`, key, now - windowMs);
+  if ((row?.n ?? 0) >= max) {
     throw new AppError("rate_limited", "Has realizado demasiados intentos. Espera unos minutos y vuelve a intentarlo.");
   }
-  hits.push(now);
-  buckets.set(key, hits);
-  if (buckets.size > 5000) {
-    for (const [k, v] of buckets) if (v.every((t) => now - t >= windowMs)) buckets.delete(k);
-  }
-}
-
-export function __resetRateLimits(): void {
-  buckets.clear();
+  await db.batch([
+    { sql: `INSERT INTO rate_limits (key, at) VALUES (?, ?)`, params: [key, now] },
+    // Limpieza oportunista de registros de más de un día.
+    { sql: `DELETE FROM rate_limits WHERE at < ?`, params: [now - 86_400_000] },
+  ]);
 }
 
 export function countLinks(text: string): number {

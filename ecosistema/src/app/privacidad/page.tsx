@@ -20,13 +20,13 @@ export default function PrivacyPage() {
           </div>
           <h2>Qué datos tratamos</h2>
           <ul>
-            <li><strong>Cuenta de la comunidad:</strong> correo, contraseña (almacenada solo como hash irreversible), nombre visible, nombre de usuario y la información de perfil que decidas agregar.</li>
+            <li><strong>Cuenta de la comunidad:</strong> correo, nombre visible, nombre de usuario y la información de perfil que decidas agregar. No usamos contraseñas: entras con un enlace de un solo uso enviado a tu correo.</li>
             <li><strong>Participación:</strong> publicaciones, comentarios, votos, reportes e inscripciones a eventos.</li>
             <li><strong>Solicitudes de contacto:</strong> nombre, organización (opcional), correo y el contenido de tu mensaje.</li>
             <li><strong>Boletín:</strong> correo, fecha y texto del consentimiento otorgado.</li>
           </ul>
           <h2>Cookies y analítica</h2>
-          <p>Usamos una única cookie técnica para mantener tu sesión iniciada. Si la analítica está activa, usamos Plausible, que no utiliza cookies ni recopila datos personales.</p>
+          <p>Usamos una única cookie técnica para mantener tu sesión iniciada. El sitio se aloja en Cloudflare, que procesa las solicitudes para entregarlo de forma segura. Si la analítica está activa, usamos Plausible, que no utiliza cookies ni recopila datos personales.</p>
           <p>Los videos de YouTube solo se cargan cuando decides reproducirlos, desde el dominio youtube-nocookie.com.</p>
           <h2>Qué es público</h2>
           <p>Tu perfil muestra solo nombre visible, usuario, especialidad, biografía, intereses, organización (si la agregas), enlaces y tus publicaciones. Tu correo nunca se muestra.</p>

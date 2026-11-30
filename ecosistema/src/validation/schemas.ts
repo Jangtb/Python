@@ -24,11 +24,6 @@ export const emailSchema = z
   .max(254, "El correo es demasiado largo.")
   .pipe(z.email("Ingresa un correo válido."));
 
-export const passwordSchema = z
-  .string({ error: "Ingresa una contraseña." })
-  .min(10, "La contraseña debe tener al menos 10 caracteres.")
-  .max(128, "La contraseña admite hasta 128 caracteres.");
-
 export const handleSchema = z
   .string()
   .trim()
@@ -41,24 +36,10 @@ export const registerSchema = z.object({
   displayName: trimmed(2, 60, "El nombre"),
   handle: handleSchema,
   email: emailSchema,
-  password: passwordSchema,
   acceptTerms: z.literal("on", { error: "Debes aceptar las normas de la comunidad." }),
 });
 
-export const loginSchema = z.object({
-  email: emailSchema,
-  password: z.string().min(1, "Ingresa tu contraseña."),
-});
-
-export const resetRequestSchema = z.object({ email: emailSchema });
-
-export const resetPasswordSchema = z
-  .object({
-    token: z.string().min(10, "Enlace inválido."),
-    password: passwordSchema,
-    confirm: z.string(),
-  })
-  .refine((d) => d.password === d.confirm, { path: ["confirm"], message: "Las contraseñas no coinciden." });
+export const loginSchema = z.object({ email: emailSchema });
 
 const categorySlugs = communityCategories.map((c) => c.slug) as [string, ...string[]];
 const proposalSlugs = proposalTypes.map((c) => c.slug) as [string, ...string[]];

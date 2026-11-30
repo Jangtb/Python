@@ -4,12 +4,13 @@
 
 | Decisión | Elección | Por qué |
 |---|---|---|
-| Framework | **Next.js 16 (App Router) + React 19** | Renderizado en servidor y estático en una sola app, Server Actions para formularios que funcionan sin JavaScript, metadata/sitemap/robots nativos para SEO. |
+| Framework | **Next.js 16 (App Router) + React 19, compilado con vinext** | API de Next.js (Server Actions, metadata, sitemap) ejecutada sobre Vite. vinext es la vía recomendada por Cloudflare para Next.js en Workers (compatibilidad verificada con `vinext check`: 98 %). |
+| Hosting | **Cloudflare Workers** (plan gratuito) | HTTPS y CDN global, sin servidores que mantener. Worker de 1,4 MB comprimido (límite gratuito: 3 MB). |
 | Lenguaje | **TypeScript estricto** (`strict`, `noUncheckedIndexedAccess`) | El contenido y el modelo de datos se validan en compilación. |
 | Estilos | **CSS con tokens** (sin framework de UI) | Identidad propia, cero dependencias de estilo, control total del sistema visual. |
 | Validación | **Zod 4** | Un mismo esquema valida formularios y entradas de servicios. |
-| Datos | **Adaptador local (JSON)** hoy · **PostgreSQL/Supabase** como destino | Funciona sin credenciales; el esquema SQL con RLS está escrito y probado. |
-| Autenticación | **Propia en modo demostración** (scrypt + sesiones opacas) | Permite verificar todo el flujo sin proveedor. Al migrar, Supabase Auth reemplaza `services/accounts.ts`. |
+| Datos | **Cloudflare D1 (SQLite)** | Incluida en el plan gratuito, se crea sola al desplegar; el esquema se aplica automáticamente con migraciones versionadas en código. |
+| Autenticación | **Sin contraseña: enlace de un solo uso al correo** + sesión opaca en cookie | Hashear contraseñas de forma segura excede el límite de CPU del plan gratuito de Workers; además evita almacenar contraseñas. Usar el enlace confirma el correo. |
 | CMS | **Contrato `ContentSource`** con fuente local; **Sanity recomendado** | Ver sección CMS. |
 | Correo | **Resend** (API HTTP) con bandeja local de respaldo | Simple, sin SDK, buen soporte de dominios propios. |
 | Boletín | **Doble opt-in propio** + sincronización con **Brevo** | El consentimiento queda registrado en la base del sitio; Brevo solo recibe confirmados. |
@@ -36,13 +37,14 @@ ecosistema/
 │  ├─ validation/          Esquemas Zod
 │  ├─ styles/              tokens.css · base.css · components.css
 │  └─ server/              Solo servidor ("server-only")
-│     ├─ auth/             Criptografía y sesión
-│     ├─ store/            Modelo de datos, adaptador local, datos de ejemplo
+│     ├─ auth/             Tokens (WebCrypto) y sesión
+│     ├─ db/               Capa SQL (D1 / node:sqlite), esquema y migraciones, tipos, datos de ejemplo
 │     ├─ services/         Reglas de negocio y autorización (cuentas, comunidad, eventos, captación)
 │     ├─ integrations/     Resend, Brevo
 │     ├─ actions/          Server Actions (capa delgada: valida → antispam → servicio)
 │     └─ antispam.ts
-├─ supabase/               Migración SQL con RLS y prueba de políticas
+├─ cloudflare.config.ts    Worker, binding D1 y configuración local
+├─ vite.config.ts          vinext + plugin de Cloudflare
 ├─ tests/                  unit/ (Vitest) · e2e/ (Playwright + axe-core)
 └─ docs/
 ```
@@ -53,7 +55,7 @@ ecosistema/
 Formulario (client, useActionState)
   → Server Action (src/server/actions)       valida con Zod, honeypot, tiempo mínimo, Turnstile, límites por IP
     → Servicio (src/server/services)          permisos, reglas de negocio, límites por usuario, moderación
-      → Almacén (src/server/store)            transacción serializada y escritura atómica
+      → Base (src/server/db)                  SQL sobre D1; operaciones atómicas (batch y sentencias condicionales)
   ← ActionState { status, message, fieldErrors, values }
 ```
 
@@ -78,12 +80,16 @@ El contenido editorial pasa por la interfaz `ContentSource` (`src/lib/content.ts
 
 Para conectarlo: crear esquemas `article`, `pillar`, `workshop`, `serviceGroup`; implementar `ContentSource` con consultas GROQ; mapear Portable Text a `ArticleBlock`; agregar un route handler de webhook que llame a `revalidatePath`. **Pendiente: no implementado.**
 
-## Migración a Supabase
+## Base de datos (D1)
 
-El esquema `supabase/migrations/0001_init.sql` replica el modelo de `src/server/store/types.ts` y traslada a RLS las reglas de los servicios (autopublicación solo para miembros de confianza, contenido pendiente privado, sin escalada de rol, inscripción con control de cupos mediante función atómica, enlace de conexión solo para inscritos). Se validó aplicándolo en PostgreSQL 16 con una simulación de `auth` y ejecutando `supabase/tests/01_rls_smoke.sql`.
+- **Capa SQL mínima** (`src/server/db/sql.ts`): `all`, `first`, `run` y `batch` (atómico). En el Worker la implementa D1; en las pruebas unitarias, `node:sqlite`. Ambos son SQLite, así que se prueba exactamente el mismo SQL.
+- **Migraciones en código** (`src/server/db/schema.ts`): la primera petición de cada instancia aplica las pendientes y registra la versión en la tabla `meta`. Para cambiar el esquema se **agrega** una migración, nunca se edita una publicada.
+- **Datos de ejemplo**: se siembran una sola vez (un `INSERT OR IGNORE` en `meta` actúa como candado entre instancias). `SEED_DEMO=false` los desactiva.
+- **Sin carreras**: D1 no tiene transacciones interactivas, así que las reglas críticas son sentencias atómicas. Por ejemplo, la inscripción es un `INSERT … SELECT … WHERE cupos < capacidad`, el consumo de un enlace es un `UPDATE … WHERE usedAt IS NULL`, los reportes duplicados se evitan con un índice único parcial y el ocultamiento preventivo es un `UPDATE` condicionado al conteo de reportes.
+- **Límites de frecuencia** persistentes en la tabla `rate_limits`, compartidos entre todas las instancias del Worker.
 
-Pasos para migrar (pendiente):
-1. Crear el proyecto Supabase y aplicar la migración.
-2. Reemplazar `services/accounts.ts` y `auth/session.ts` por Supabase Auth (`@supabase/ssr`), que aporta verificación de correo, recuperación y OAuth.
-3. Reimplementar las consultas de `services/community.ts`, `events.ts` y `leads.ts` con el cliente de Supabase, manteniendo sus firmas. Las páginas y acciones no cambian.
-4. Usar la clave de servicio solo en el servidor para contacto y boletín.
+## Configuración en Cloudflare
+
+- **Variables públicas** (`NEXT_PUBLIC_*`): se incrustan al compilar (`.env.example`).
+- **Configuración privada** (correo, administradores, claves): son secretos del Worker en el panel de Cloudflare. En local se leen de `.dev.vars`, y `cloudflare.config.ts` los declara solo en los modos locales. En producción no se declaran, para que un secreto faltante nunca bloquee un despliegue.
+- La app lee la configuración del `env` del Worker (`cloudflare:workers`), con `process.env` como respaldo para las pruebas en Node.

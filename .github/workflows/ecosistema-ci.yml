@@ -26,6 +26,5 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
-      - run: npm run build
-        env:
-          NEXT_TELEMETRY_DISABLED: "1"
+      - name: Build del Worker de Cloudflare
+        run: npm run build

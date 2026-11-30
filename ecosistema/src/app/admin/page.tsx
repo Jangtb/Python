@@ -76,7 +76,7 @@ export default async function AdminHome() {
               {m.outbox.length ? (
                 m.outbox.map((o) => (
                   <tr key={o.id}>
-                    <td>{o.to}</td>
+                    <td>{o.recipient}</td>
                     <td>{o.subject}</td>
                     <td>{o.delivered === "resend" ? "Resend" : "Local"}</td>
                     <td>{relativeTime(o.createdAt)}</td>

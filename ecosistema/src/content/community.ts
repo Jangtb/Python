@@ -1,4 +1,4 @@
-import type { EventFormat, EventModality, ThreadStatus } from "@/server/store/types";
+import type { EventFormat, EventModality, ThreadStatus } from "@/server/db/types";
 
 export interface CommunityCategory {
   slug: string;

@@ -1,8 +1,7 @@
 import Link from "next/link";
-import { ActionButton } from "@/components/forms/ActionButton";
 import { ProfileForm } from "@/components/forms/AuthForms";
 import { PageHero } from "@/components/ui/primitives";
-import { logoutAction, resendVerificationAction } from "@/server/actions/auth";
+import { logoutAction } from "@/server/actions/auth";
 import { requireViewer } from "@/server/auth/session";
 
 export const dynamic = "force-dynamic";
@@ -36,18 +35,6 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
       <section className="section section--tight">
         <div className="container container--narrow stack stack--lg">
           {aviso === "sin-permisos" && <p className="alert alert--danger">Tu cuenta no tiene permisos para acceder a esa sección.</p>}
-          {!user.emailVerifiedAt && (
-            <div className="alert alert--warning">
-              <div className="stack stack--sm">
-                <span>
-                  <strong>Confirma tu correo ({user.email})</strong> para publicar, comentar, votar e inscribirte en eventos.
-                </span>
-                <ActionButton action={resendVerificationAction} fields={{}}>
-                  Reenviar enlace de confirmación
-                </ActionButton>
-              </div>
-            </div>
-          )}
           <ProfileForm
             defaults={{
               displayName: p.displayName,

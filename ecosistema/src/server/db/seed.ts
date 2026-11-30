@@ -1,14 +1,16 @@
-import { randomBytes, randomUUID } from "node:crypto";
-import { emptyDatabase, type Database, type Thread, type Comment } from "./types";
+import type { Comment, SeedData, Thread } from "./types";
+import type { SqlStatement } from "./sql";
+
+const randomUUID = () => crypto.randomUUID();
 
 /**
  * Datos de demostración. TODO el contenido sembrado está marcado con
  * isDemo = true y se muestra con la etiqueta "Ejemplo" en la interfaz.
- * Los autores son perfiles ficticios explícitos (correo @demo.invalid,
- * sin contraseña utilizable). Desactivar con SEED_DEMO=false.
+ * Los autores son perfiles ficticios explícitos (correo @demo.invalid, que no
+ * puede recibir enlaces de acceso). Desactivar con SEED_DEMO=false.
  */
-export function buildSeed(now: Date): Database {
-  const db = emptyDatabase();
+export function buildSeed(now: Date): SeedData {
+  const db: SeedData = { users: [], profiles: [], threads: [], comments: [], votes: [], events: [] };
   const iso = (d: Date) => d.toISOString();
   const daysAgo = (n: number, h = 0) => new Date(now.getTime() - n * 86_400_000 - h * 3_600_000);
   const daysAhead = (n: number, utcHour: number) => {
@@ -29,12 +31,11 @@ export function buildSeed(now: Date): Database {
     db.users.push({
       id,
       email: `${p.handle}@demo.invalid`,
-      // Hash inválido a propósito: estas cuentas no pueden iniciar sesión.
-      passwordHash: `disabled:${randomBytes(16).toString("hex")}`,
       role: "member",
       status: "active",
       emailVerifiedAt: iso(daysAgo(60)),
       trustLevel: 1,
+      isDemo: true,
       createdAt: iso(daysAgo(60 - i)),
     });
     db.profiles.push({
@@ -227,7 +228,7 @@ export function buildSeed(now: Date): Database {
   );
 
   // — Eventos (fechas futuras relativas a la creación de la base) —
-  const evt = (e: Omit<Database["events"][number], "id" | "isDemo" | "createdAt" | "createdBy" | "status">) =>
+  const evt = (e: Omit<SeedData["events"][number], "id" | "isDemo" | "createdAt" | "createdBy" | "status">) =>
     db.events.push({ ...e, id: randomUUID(), status: "published", isDemo: true, createdBy: null, createdAt: iso(now) });
 
   const s1 = daysAhead(14, 22);
@@ -284,4 +285,26 @@ export function buildSeed(now: Date): Database {
   });
 
   return db;
+}
+
+/** Convierte los datos de ejemplo en sentencias INSERT (respetando el orden de las claves foráneas). */
+export function seedStatements(data: SeedData): SqlStatement[] {
+  const out: SqlStatement[] = [];
+  const insert = (table: string, row: Record<string, unknown>) => {
+    const cols = Object.keys(row);
+    out.push({
+      sql: `INSERT INTO ${table} (${cols.join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`,
+      params: cols.map((c) => {
+        const v = row[c];
+        return Array.isArray(v) || (v && typeof v === "object") ? JSON.stringify(v) : (v as string | number | boolean | null);
+      }),
+    });
+  };
+  data.users.forEach((r) => insert("users", { ...r }));
+  data.profiles.forEach((r) => insert("profiles", { ...r }));
+  data.threads.forEach((r) => insert("threads", { ...r }));
+  data.comments.forEach((r) => insert("comments", { ...r }));
+  data.votes.forEach((r) => insert("votes", { ...r }));
+  data.events.forEach((r) => insert("events", { ...r }));
+  return out;
 }

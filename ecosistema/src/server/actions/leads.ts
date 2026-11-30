@@ -14,7 +14,7 @@ import {
   unsubscribe,
   updateMember,
 } from "@/server/services/leads";
-import type { ContactRequest } from "@/server/store/types";
+import type { ContactRequest } from "@/server/db/types";
 import { contactSchema, eventSchema, newsletterSchema } from "@/validation/schemas";
 import { runAction } from "./run";
 
@@ -22,7 +22,7 @@ export async function contactAction(_prev: ActionState, formData: FormData): Pro
   return runAction(formData, contactSchema, async (data, raw) => {
     assertHuman(raw);
     const ip = await clientIp();
-    rateLimit(`contact:${ip ?? "unknown"}`, 5, 60 * 60_000);
+    await rateLimit(`contact:${ip ?? "unknown"}`, 5, 60 * 60_000);
     await verifyTurnstile(raw, ip);
     await createContactRequest({
       ...data,
@@ -38,7 +38,7 @@ export async function newsletterAction(_prev: ActionState, formData: FormData): 
   return runAction(formData, newsletterSchema, async (data, raw) => {
     assertHuman(raw);
     const ip = await clientIp();
-    rateLimit(`newsletter:${ip ?? "unknown"}`, 6, 60 * 60_000);
+    await rateLimit(`newsletter:${ip ?? "unknown"}`, 6, 60 * 60_000);
     const result = await subscribe(data.email, data.source);
     if (result.already) return { message: "Ese correo ya está suscrito. ¡Gracias por leernos!" };
     return { message: "Casi listo: te enviamos un correo para confirmar tu suscripción.", devLink: result.devLink };

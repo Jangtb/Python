@@ -1,9 +1,11 @@
 /**
- * Prueba end-to-end de los flujos principales contra un servidor en ejecución.
- *   BASE_URL=http://localhost:3000 ADMIN_EMAIL=admin@example.com node tests/e2e/smoke.mjs
- * Requisitos: servidor iniciado con ADMIN_EMAILS que incluya ADMIN_EMAIL, sin
- * proveedor de correo y con EXPOSE_DEV_LINKS=true (los enlaces de verificación
- * se muestran en pantalla; en producción real esta opción debe quedar desactivada).
+ * Prueba end-to-end de los flujos principales contra el Worker compilado,
+ * ejecutándose en el runtime de Cloudflare con D1 local:
+ *   1. .dev.vars con ADMIN_EMAILS=admin@example.com y EXPOSE_DEV_LINKS=true
+ *      (sin proveedor de correo: los enlaces de acceso se muestran en pantalla).
+ *   2. npm run build:local && npm run preview        (puerto 3000)
+ *   3. BASE_URL=http://localhost:3000 npm run test:e2e
+ * Para repetir desde cero, borra la base local: .cloudflare/state/v3/d1
  */
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
@@ -37,16 +39,27 @@ async function register(page, { name, handle, email }) {
   await page.fill("#displayName", name);
   await page.fill("#handle", handle);
   await page.fill("#email", email);
-  await page.fill("#password", "una frase larga y segura");
   await page.check('input[name="acceptTerms"]');
   await human(page);
   await page.click('button[type="submit"]');
   await page.getByText("Cuenta creada").waitFor();
   const link = await page.getByRole("link", { name: "abrir enlace" }).getAttribute("href");
-  assert.ok(link?.includes("/cuenta/verificar?token="), "Debe mostrarse el enlace de verificación en modo demo");
+  assert.ok(link?.includes("/cuenta/acceder?token="), "Debe mostrarse el enlace de acceso en modo demo");
   await page.goto(link);
-  await page.click('button:has-text("Confirmar mi correo")');
-  await page.getByText("Tu correo quedó confirmado").waitFor();
+  await page.click('button:has-text("Entrar")');
+  await page.waitForURL("**/comunidad");
+}
+
+async function loginAgain(page, email) {
+  await page.goto(`${BASE}/cuenta/ingresar`);
+  await page.fill("#email", email);
+  await human(page);
+  await page.click('button:has-text("Enviarme un enlace")');
+  await page.getByText("Revisa tu correo").waitFor();
+  const link = await page.getByRole("link", { name: "abrir enlace" }).getAttribute("href");
+  await page.goto(link);
+  await page.click('button:has-text("Entrar")');
+  await page.waitForURL("**/comunidad");
 }
 
 async function axe(page, label) {
@@ -139,7 +152,7 @@ await step("Boletín: suscripción con doble confirmación", async () => {
   await v.getByText("Suscripción confirmada").waitFor();
 });
 
-await step("Registro y verificación de correo (miembro)", async () => {
+await step("Registro y acceso con enlace por correo (miembro)", async () => {
   await register(m, { name: "Miembro Prueba", handle: `miembro-${run}`, email: `miembro-${run}@example.com` });
 });
 
@@ -159,6 +172,13 @@ await step("Miembro nuevo: su primera consulta queda en revisión", async () => 
 await step("Visitante no ve publicaciones pendientes", async () => {
   const res = await v.goto(threadUrl);
   assert.equal(res.status(), 404);
+});
+
+await step("Cerrar sesión y volver a entrar con un enlace nuevo", async () => {
+  await m.goto(`${BASE}/cuenta/perfil`);
+  await m.click('button:has-text("Cerrar sesión")');
+  await m.waitForURL(`${BASE}/`);
+  await loginAgain(m, `miembro-${run}@example.com`);
 });
 
 await step("Permisos: un miembro no accede a /admin", async () => {

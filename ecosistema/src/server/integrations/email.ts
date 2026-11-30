@@ -1,7 +1,7 @@
 import "server-only";
-import { randomUUID } from "node:crypto";
 import { integrations, serverEnv } from "@/config/env";
-import { mutate } from "@/server/store/local-store";
+import { uuid } from "@/server/auth/crypto";
+import { getDb, nowIso } from "@/server/db";
 
 export interface EmailMessage {
   to: string;
@@ -49,18 +49,12 @@ export async function sendEmail(message: EmailMessage): Promise<EmailResult> {
     console.warn("[email] Proveedor de correo no configurado: el mensaje quedó solo en la bandeja local.");
   }
 
-  await mutate((db) => {
-    db.outbox.push({
-      id: randomUUID(),
-      to: message.to,
-      subject: message.subject,
-      text: message.text,
-      createdAt: new Date().toISOString(),
-      delivered,
-    });
-    // La bandeja local conserva solo los últimos 200 mensajes.
-    if (db.outbox.length > 200) db.outbox.splice(0, db.outbox.length - 200);
-  });
+  const db = await getDb();
+  await db.batch([
+    { sql: `INSERT INTO outbox (id, recipient, subject, body, delivered, createdAt) VALUES (?, ?, ?, ?, ?, ?)`, params: [uuid(), message.to, message.subject, message.text, delivered, nowIso()] },
+    // La bitácora conserva solo los últimos 200 mensajes.
+    { sql: `DELETE FROM outbox WHERE id NOT IN (SELECT id FROM outbox ORDER BY createdAt DESC LIMIT 200)` },
+  ]);
 
   return { delivered };
 }

@@ -4,7 +4,6 @@ import { formatDate, relativeTime } from "@/lib/dates";
 import type { ThreadDetail } from "@/server/services/community";
 import type { Viewer } from "@/server/services/accounts";
 import { changeStatusAction, moderateCommentAction, moderateThreadAction, setSolutionAction } from "@/server/actions/community";
-import { resendVerificationAction } from "@/server/actions/auth";
 import { ActionButton } from "@/components/forms/ActionButton";
 import { CheckIcon, LockIcon } from "@/components/ui/icons";
 import { Avatar, Breadcrumbs, DemoBadge } from "@/components/ui/primitives";
@@ -229,16 +228,7 @@ export function ThreadView({ thread, viewer, path, flash }: { thread: ThreadDeta
                   </div>
                 </div>
               ) : !viewer.user.emailVerifiedAt ? (
-                <div className="alert alert--warning">
-                  <div className="stack stack--sm">
-                    <span>
-                      <strong>Confirma tu correo para participar.</strong> Te enviamos un enlace al registrarte.
-                    </span>
-                    <ActionButton action={resendVerificationAction} fields={{}}>
-                      Reenviar enlace
-                    </ActionButton>
-                  </div>
-                </div>
+                <p className="alert alert--warning">Confirma tu correo entrando con el enlace que te enviamos para poder responder.</p>
               ) : !p.canComment ? (
                 <p className="alert">
                   <LockIcon size={16} /> Esta conversación no admite nuevos comentarios.
