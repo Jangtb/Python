@@ -3,7 +3,7 @@
 #
 # - En local: copia este archivo como .dev.vars (está en .gitignore).
 # - En producción: cárgalos en el panel de Cloudflare →
-#   Workers & Pages → ecosistema-datos → Settings → Variables and Secrets
+#   Workers & Pages → datoscondatos → Settings → Variables and Secrets
 #   (tipo "Secret"). No requieren volver a compilar.
 # =============================================================================
 

@@ -13,9 +13,9 @@ El flujo `.github/workflows/ecosistema-deploy.yml` compila, prueba y publica cad
 3. **Crea un token de API**: *My Profile → API Tokens → Create Token*, plantilla **"Edit Cloudflare Workers"**. Agrégale el permiso **Account → D1 → Edit** y créalo. Copia el token (solo se muestra una vez).
 4. **En GitHub**, en el repositorio: *Settings → Secrets and variables → Actions*:
    - Pestaña **Secrets**: `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID`.
-   - Pestaña **Variables**: `NEXT_PUBLIC_SITE_URL` con la URL final del sitio (sin `/` al final). La primera vez puedes usar `https://ecosistema-datos.<tu-subdominio>.workers.dev`; Cloudflare te muestra el subdominio al crear la cuenta. Opcionales: las demás `NEXT_PUBLIC_*` de `.env.example`.
+   - Pestaña **Variables**: `NEXT_PUBLIC_SITE_URL` con la URL final del sitio (sin `/` al final). La primera vez puedes usar `https://datoscondatos.<tu-subdominio>.workers.dev` (por ejemplo `https://datoscondatos.datagobhub.workers.dev`); Cloudflare te muestra el subdominio al crear la cuenta. Opcionales: las demás `NEXT_PUBLIC_*` de `.env.example`.
 5. **Ejecuta el flujo**: *Actions → "Ecosistema · Publicar en Cloudflare" → Run workflow*. Al terminar, el sitio queda en la URL `*.workers.dev`.
-6. **Configura el Worker** en Cloudflare: *Workers & Pages → ecosistema-datos → Settings → Variables and Secrets*. Agrega como **Secret** los valores de `.dev.vars.example` que necesites. Como mínimo:
+6. **Configura el Worker** en Cloudflare: *Workers & Pages → datoscondatos → Settings → Variables and Secrets*. Agrega como **Secret** los valores de `.dev.vars.example` que necesites. Como mínimo:
    - `ADMIN_EMAILS`: tu correo, para tener acceso a `/admin`.
    - `RESEND_API_KEY`, `EMAIL_FROM` y `CONTACT_INBOX`: **sin correo configurado nadie puede entrar**, porque el acceso es por enlace al correo. Resend tiene un plan gratuito; debes verificar tu dominio allí.
    - `SEED_DEMO=false` si no quieres contenido de ejemplo. Debe estar definido **antes de la primera visita**, porque la siembra ocurre en la primera petición.
@@ -42,7 +42,7 @@ Las variables `NEXT_PUBLIC_*` se toman de `.env.local` (o `.env.production`) al 
 
 ## Dominio propio
 
-Con un dominio propio (por ejemplo `datoscondatos.cl`): agrégalo a Cloudflare (*Add a domain*) y cambia los DNS en tu registrador. Luego asígnalo en *Workers & Pages → ecosistema-datos → Settings → Domains & Routes → Add → Custom domain*. Después actualiza la variable `NEXT_PUBLIC_SITE_URL` y vuelve a publicar.
+Con un dominio propio (por ejemplo `datoscondatos.cl`): agrégalo a Cloudflare (*Add a domain*) y cambia los DNS en tu registrador. Luego asígnalo en *Workers & Pages → datoscondatos → Settings → Domains & Routes → Add → Custom domain*. Después actualiza la variable `NEXT_PUBLIC_SITE_URL` y vuelve a publicar.
 
 ## Lista de verificación antes de anunciar el sitio
 
@@ -56,4 +56,4 @@ Con un dominio propio (por ejemplo `datoscondatos.cl`): agrégalo a Cloudflare (
 
 ## Respaldos
 
-D1 incluye *Time Travel*: permite restaurar la base a cualquier minuto de los últimos días desde el panel (*Storage & Databases → D1 → ecosistema-datos*). Para una copia descargable, exporta la base desde el panel o con `npx cf` (consulta la ayuda de `cf d1`).
+D1 incluye *Time Travel*: permite restaurar la base a cualquier minuto de los últimos días desde el panel (*Storage & Databases → D1 → datoscondatos*). Para una copia descargable, exporta la base desde el panel o con `npx cf` (consulta la ayuda de `cf d1`).

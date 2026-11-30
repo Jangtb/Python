@@ -35,5 +35,5 @@ Categorías, tipos de propuesta y motivos de reporte son configuración (`src/co
 
 ## Consultar la base
 
-- **Producción**: panel de Cloudflare → *Storage & Databases → D1 → ecosistema-datos → Console*.
+- **Producción**: panel de Cloudflare → *Storage & Databases → D1 → datoscondatos → Console*.
 - **Local**: la base de `npm run dev` vive en `.cloudflare/state/` (bórrala para empezar de cero).

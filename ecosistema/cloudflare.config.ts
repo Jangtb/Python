@@ -6,7 +6,7 @@ import { bindings, defineConfig, defineWorker } from "cf/config";
  * - DB: base D1. Se crea automáticamente en el primer despliegue; el esquema y
  *   los datos de ejemplo los aplica la propia aplicación (src/server/db).
  * - Configuración en tiempo de ejecución (ADMIN_EMAILS, RESEND_API_KEY, …):
- *   en producción se carga en el panel de Cloudflare (Workers → ecosistema-datos
+ *   en producción se carga en el panel de Cloudflare (Workers → datoscondatos
  *   → Settings → Variables and Secrets) y llega al Worker sin declararla aquí.
  *   En los modos locales se declara para leerla desde .dev.vars.
  *   Todo es opcional: sin estos valores la app funciona en modo demostración.
@@ -26,7 +26,7 @@ const runtimeConfig = [
 
 export default defineConfig({
   worker: defineWorker(({ mode }) => ({
-    name: "ecosistema-datos",
+    name: "datoscondatos",
     entrypoint: "vinext/server/fetch-handler",
     compatibilityDate: "2026-11-30",
     compatibilityFlags: ["nodejs_compat"],
@@ -37,7 +37,7 @@ export default defineConfig({
     },
     env: {
       ASSETS: bindings.assets(),
-      DB: bindings.d1({ name: "ecosistema-datos" }),
+      DB: bindings.d1({ name: "datoscondatos" }),
       // Solo en local (dev y `npm run build:local`): valores leídos de .dev.vars.
       ...(mode !== "production" ? Object.fromEntries(runtimeConfig.map((name) => [name, bindings.secret()])) : {}),
     },
