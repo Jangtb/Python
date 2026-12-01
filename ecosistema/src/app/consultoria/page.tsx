@@ -1,24 +1,28 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { contactChannels, site } from "@/config/site";
-import { engagementSteps, focusAreas, isProvisional, principles, profile } from "@/content/consulting";
+import { engagementSteps, focusAreas, principles, profile as defaultProfile } from "@/content/consulting";
+import { getProfile } from "@/server/services/profile";
 import { Portrait } from "@/components/consulting/Portrait";
 import { ArrowRight } from "@/components/ui/icons";
 import { JsonLd } from "@/components/ui/JsonLd";
 import { CtaBand, Provisional, SectionHead } from "@/components/ui/primitives";
 import { WhatsAppLink } from "@/components/ui/WhatsAppLink";
-import { contentSource } from "@/lib/content";
+import { contentSource } from "@/server/content";
 import { pageMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = pageMetadata({
   title: "Consultoría en estrategia, arquitectura y gobierno de datos",
-  description: profile.statement,
+  description: defaultProfile.statement,
   path: "/consultoria",
   type: "profile",
 });
 
+export const dynamic = "force-dynamic";
+
 export default async function ConsultingPage() {
-  const groups = await contentSource.listServiceGroups();
+  const [groups, profile] = await Promise.all([contentSource.listServiceGroups(), getProfile()]);
+  const isProvisional = (field: string) => profile.provisional.includes(field);
   return (
     <>
       {/* Schema Person solo cuando la identidad es real (no provisional). */}
@@ -29,7 +33,7 @@ export default async function ConsultingPage() {
             "@type": "Person",
             name: profile.name,
             jobTitle: profile.headline,
-            description: profile.statement,
+            description: defaultProfile.statement,
             url: `${site.url}/consultoria`,
             knowsAbout: focusAreas.map((f) => f.name),
           }}
@@ -40,7 +44,7 @@ export default async function ConsultingPage() {
         <div className="container">
           <div className="split" style={{ alignItems: "center" }}>
             <div style={{ maxWidth: 420, width: "100%" }}>
-              <Portrait />
+              <Portrait profile={profile} />
             </div>
             <div className="stack stack--lg">
               <span className="eyebrow">{profile.headline}</span>

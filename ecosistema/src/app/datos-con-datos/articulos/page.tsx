@@ -2,8 +2,11 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { ArticleCard } from "@/components/editorial/ArticleCard";
 import { EmptyState, PageHero } from "@/components/ui/primitives";
-import { allTags, contentSource, filterArticles, pillarName } from "@/lib/content";
+import { allTags, filterArticles, pillarName } from "@/lib/content";
+import { contentSource } from "@/server/content";
 import { pageMetadata } from "@/lib/seo";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = pageMetadata({
   title: "Artículos",

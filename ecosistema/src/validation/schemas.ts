@@ -157,3 +157,61 @@ export function formToObject(formData: FormData): Record<string, string> {
   }
   return out;
 }
+
+/* ---------------------------- Contenido editable ---------------------------- */
+
+/** "Título | Editorial | https://… | 2025" por línea → fuentes. */
+export function parseSourcesText(raw: string): { title: string; publisher: string; url?: string; year?: string }[] {
+  return raw
+    .split("\n")
+    .map((l) => l.split("|").map((x) => x.trim()))
+    .filter((parts) => parts[0])
+    .slice(0, 30)
+    .map(([title, publisher = "", url = "", year = ""]) => ({
+      title: title!.slice(0, 200),
+      publisher: publisher.slice(0, 120),
+      ...(/^https?:\/\/\S+$/.test(url) ? { url } : {}),
+      ...(year ? { year: year.slice(0, 10) } : {}),
+    }));
+}
+
+/** "Periodo | Rol | Organización | Descripción" por línea → trayectoria. */
+export function parseTimelineText(raw: string) {
+  return raw
+    .split("\n")
+    .map((l) => l.split("|").map((x) => x.trim()))
+    .filter((parts) => parts.some(Boolean))
+    .slice(0, 20)
+    .map(([period = "", role = "", organization = "", summary = ""]) => ({ period, role, organization, summary }));
+}
+
+export const articleSchema = z.object({
+  originalSlug: z.string().optional().transform((v) => (v ? v : null)),
+  title: trimmed(6, 160, "El título"),
+  slug: z.string().trim().max(90).optional().default(""),
+  excerpt: z.string().trim().max(300, "El resumen admite hasta 300 caracteres.").optional().default(""),
+  pillar: z.string().min(1, "Selecciona un pilar editorial."),
+  tags: tagsSchema,
+  body: trimmed(20, 60000, "El contenido"),
+  coverMediaId: z.string().trim().optional().transform((v) => (v ? v : null)),
+  coverAlt: z.string().trim().max(200).optional().default(""),
+  authorName: trimmed(2, 80, "El autor"),
+  sources: z.string().optional().default("").transform(parseSourcesText),
+  featured: z.string().optional().transform((v) => v === "on"),
+  intent: z.enum(["draft", "publish"]).default("draft"),
+});
+
+export const profileContentSchema = z.object({
+  name: z.string().trim().max(80).default(""),
+  headline: z.string().trim().max(120).default(""),
+  statement: z.string().trim().max(400).default(""),
+  shortBio: z.string().trim().max(1200).default(""),
+  location: z.string().trim().max(120).default(""),
+  photoMediaId: z.string().trim().optional().transform((v) => (v ? v : null)),
+  stack: z
+    .string()
+    .optional()
+    .default("")
+    .transform((raw) => raw.split(",").map((s) => s.trim()).filter(Boolean).slice(0, 30)),
+  timeline: z.string().optional().default("").transform(parseTimelineText),
+});

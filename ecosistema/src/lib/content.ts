@@ -4,14 +4,13 @@ import type { Article, ArticleBlock, GlossaryTerm, ExternalResource, Pillar, Ser
 import { readingMinutes } from "./text";
 
 /**
- * Contrato de la fuente de contenido editorial. La implementación actual lee
- * módulos locales tipados (src/content). Para usar un CMS headless (se
- * recomienda Sanity, ver docs/ARQUITECTURA.md) basta con implementar esta
- * interfaz y exportarla como `contentSource`; las páginas no cambian.
+ * Contrato de la fuente de contenido editorial. `localSource` lee los módulos
+ * tipados de src/content; la fuente que usan las páginas (src/server/content.ts)
+ * la combina con lo escrito desde /admin.
  */
 export interface ContentSource {
   listArticles(): Promise<Article[]>;
-  getArticle(slug: string): Promise<Article | null>;
+  getArticle(slug: string, viewer?: unknown): Promise<Article | null>;
   listPillars(): Promise<Pillar[]>;
   listGlossary(): Promise<GlossaryTerm[]>;
   listLearningResources(): Promise<ExternalResource[]>;
@@ -20,7 +19,7 @@ export interface ContentSource {
   getWorkshop(slug: string): Promise<Workshop | null>;
 }
 
-const localSource: ContentSource = {
+export const localSource: ContentSource = {
   async listArticles() {
     return [...articles].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
   },
@@ -46,8 +45,6 @@ const localSource: ContentSource = {
     return workshops.find((w) => w.slug === slug) ?? null;
   },
 };
-
-export const contentSource: ContentSource = localSource;
 
 /* ----------------------- Utilidades independientes de la fuente ----------------------- */
 

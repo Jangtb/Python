@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 import { site } from "@/config/site";
 import { navSections } from "@/config/navigation";
-import { contentSource } from "@/lib/content";
+import { contentSource } from "@/server/content";
 import { listEvents } from "@/server/services/events";
 import { listThreads } from "@/server/services/community";
 

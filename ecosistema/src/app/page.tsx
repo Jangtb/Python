@@ -10,7 +10,7 @@ import { NewsletterForm } from "@/components/forms/NewsletterForm";
 import { ArrowRight } from "@/components/ui/icons";
 import { CtaBand, EmptyState, SectionHead } from "@/components/ui/primitives";
 import { JsonLd } from "@/components/ui/JsonLd";
-import { contentSource } from "@/lib/content";
+import { contentSource } from "@/server/content";
 import { pageMetadata } from "@/lib/seo";
 import { listThreads } from "@/server/services/community";
 import { listEvents } from "@/server/services/events";

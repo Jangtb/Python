@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { Visual } from "@/components/diagrams/Visual";
 import { CtaBand, PageHero } from "@/components/ui/primitives";
-import { contentSource } from "@/lib/content";
+import { contentSource } from "@/server/content";
 import { pageMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = pageMetadata({

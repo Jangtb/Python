@@ -33,6 +33,22 @@ export default async function AdminHome() {
   return (
     <>
       <h1 className="h2">Resumen</h1>
+      {viewer.user.role === "admin" && (
+        <section className="grid grid--3" aria-label="Contenido">
+          <Link href="/admin/articulos/nuevo" className="card card--interactive card__link">
+            <span className="h4">Escribir artículo</span>
+            <span className="small muted">Redacta, previsualiza y publica en Datos con Datos.</span>
+          </Link>
+          <Link href="/admin/medios" className="card card--interactive card__link">
+            <span className="h4">Imágenes</span>
+            <span className="small muted">Sube fotos para artículos y tu perfil.</span>
+          </Link>
+          <Link href="/admin/perfil" className="card card--interactive card__link">
+            <span className="h4">Perfil profesional</span>
+            <span className="small muted">Nombre, foto, biografía y trayectoria de Consultoría.</span>
+          </Link>
+        </section>
+      )}
       <div className="stat-grid">
         {stats.map((s) => (
           <div key={s.label} className="stat">

@@ -2,29 +2,27 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { site } from "@/config/site";
-import { Visual } from "@/components/diagrams/Visual";
+import { ArticleVisual } from "@/components/editorial/ArticleVisual";
+import { getViewer } from "@/server/auth/session";
 import { ArticleBody } from "@/components/editorial/ArticleBody";
 import { ArticleCard } from "@/components/editorial/ArticleCard";
 import { ShareButtons } from "@/components/editorial/ShareButtons";
 import { NewsletterForm } from "@/components/forms/NewsletterForm";
 import { JsonLd } from "@/components/ui/JsonLd";
 import { Breadcrumbs } from "@/components/ui/primitives";
-import { articleReadingMinutes, contentSource, pillarName, relatedArticles, tableOfContents } from "@/lib/content";
+import { articleReadingMinutes, pillarName, relatedArticles, tableOfContents } from "@/lib/content";
+import { contentSource } from "@/server/content";
 import { formatDate } from "@/lib/dates";
 import { absoluteUrl, breadcrumbJsonLd, pageMetadata } from "@/lib/seo";
 
 type Params = Promise<{ slug: string }>;
 
-export async function generateStaticParams() {
-  const articles = await contentSource.listArticles();
-  return articles.map((a) => ({ slug: a.slug }));
-}
-
-export const dynamicParams = false;
+// Dinámica: los artículos pueden crearse o editarse desde /admin sin volver a publicar.
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { slug } = await params;
-  const article = await contentSource.getArticle(slug);
+  const article = await contentSource.getArticle(slug, await getViewer());
   if (!article) return {};
   return pageMetadata({
     title: article.title,
@@ -37,12 +35,14 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
 
 export default async function ArticlePage({ params }: { params: Params }) {
   const { slug } = await params;
-  const [article, all] = await Promise.all([contentSource.getArticle(slug), contentSource.listArticles()]);
+  const viewer = await getViewer();
+  const [article, all] = await Promise.all([contentSource.getArticle(slug, viewer), contentSource.listArticles()]);
   if (!article) notFound();
+  const isDraft = !all.some((a) => a.slug === slug);
   const toc = tableOfContents(article.blocks);
   const related = relatedArticles(article, all);
   const path = `/datos-con-datos/articulos/${slug}`;
-  const coverFigure = article.blocks.find((b) => b.type === "figure" && b.visual === article.visual);
+  const coverFigure = article.cover ? undefined : article.blocks.find((b) => b.type === "figure" && b.visual === article.visual);
   const coverCaption = coverFigure?.type === "figure" ? coverFigure.caption : null;
 
   return (
@@ -72,6 +72,13 @@ export default async function ArticlePage({ params }: { params: Params }) {
         ])}
       />
 
+      {isDraft && (
+        <div className="demo-banner" role="note">
+          <div className="container">
+            <strong>Vista previa de borrador.</strong> Solo la ve administración. <a href={`/admin/articulos/${slug}`}>Volver al editor</a>
+          </div>
+        </div>
+      )}
       <header className="article-header">
         <div className="container container--narrow" style={{ maxWidth: "calc(900px + var(--gutter) * 2)" }}>
           <Breadcrumbs items={[{ name: "Datos con Datos", href: "/datos-con-datos" }, { name: "Artículos", href: "/datos-con-datos/articulos" }, { name: pillarName(article.pillar) }]} />
@@ -97,7 +104,7 @@ export default async function ArticlePage({ params }: { params: Params }) {
       <div className="container">
         <figure style={{ margin: 0 }}>
           <div className="article-cover">
-            <Visual name={article.visual} decorative={!coverCaption} />
+            <ArticleVisual article={article} decorative={!coverCaption && !article.cover} eager />
           </div>
           {coverCaption && (
             <figcaption className="small muted" style={{ marginTop: "var(--space-3)", maxWidth: "80ch" }}>
@@ -125,7 +132,7 @@ export default async function ArticlePage({ params }: { params: Params }) {
           </aside>
 
           <div>
-            <ArticleBody blocks={article.blocks} coverVisual={article.visual} />
+            <ArticleBody blocks={article.blocks} coverVisual={article.cover ? undefined : article.visual} />
             {article.sources.length > 0 && (
               <section className="sources" aria-labelledby="fuentes">
                 <h2 id="fuentes" className="h4" style={{ marginBottom: "var(--space-4)" }}>

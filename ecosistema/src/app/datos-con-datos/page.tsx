@@ -5,8 +5,10 @@ import { ArticleCard } from "@/components/editorial/ArticleCard";
 import { NewsletterForm } from "@/components/forms/NewsletterForm";
 import { ArrowRight } from "@/components/ui/icons";
 import { PageHero, SectionHead } from "@/components/ui/primitives";
-import { contentSource } from "@/lib/content";
+import { contentSource } from "@/server/content";
 import { pageMetadata } from "@/lib/seo";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = pageMetadata({
   title: "Datos con Datos — Divulgación tecnológica",
