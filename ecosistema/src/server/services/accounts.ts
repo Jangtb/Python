@@ -132,10 +132,22 @@ export async function requestLoginLink(email: string): Promise<{ devLink?: strin
 export async function consumeLoginLink(token: string): Promise<string> {
   const db = await getDb();
   const userId = await consumeToken(db, "login", token);
-  const user = await db.first<{ status: string }>(`SELECT status FROM users WHERE id = ?`, userId);
+  const user = await db.first<{ status: string; email: string }>(`SELECT status, email FROM users WHERE id = ?`, userId);
   if (!user) throw new AppError("not_found", "Cuenta no encontrada.");
   if (user.status !== "active") throw new AppError("forbidden", "Esta cuenta está suspendida. Escríbenos si crees que es un error.");
-  await db.run(`UPDATE users SET emailVerifiedAt = COALESCE(emailVerifiedAt, ?) WHERE id = ?`, nowIso(), userId);
+  // Quien está en ADMIN_EMAILS recibe el rol al entrar, aunque haya creado la cuenta antes de configurarlo.
+  // Entrar con el enlace demuestra el control del correo, así que es seguro hacerlo aquí.
+  const isConfiguredAdmin = serverEnv.adminEmails.includes(user.email.toLowerCase());
+  await db.run(
+    `UPDATE users SET emailVerifiedAt = COALESCE(emailVerifiedAt, ?),
+       role = CASE WHEN ? = 1 THEN 'admin' ELSE role END,
+       trustLevel = CASE WHEN ? = 1 THEN 1 ELSE trustLevel END
+     WHERE id = ?`,
+    nowIso(),
+    isConfiguredAdmin,
+    isConfiguredAdmin,
+    userId,
+  );
   return userId;
 }
 
