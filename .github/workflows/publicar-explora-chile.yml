@@ -1,11 +1,13 @@
-# Publica la app en GitHub Pages (HTTPS, necesario para el GPS del celular).
+# Compila la maqueta (Vite + React) y la publica en GitHub Pages.
 # Requisito único: Settings → Pages → Source: "GitHub Actions".
 name: Publicar Explora Chile
 
 on:
   push:
     branches: [master]
-    paths: ["explora-chile/web/**", ".github/workflows/publicar-explora-chile.yml"]
+    paths: ["explora-chile/**", ".github/workflows/publicar-explora-chile.yml"]
+  pull_request:
+    paths: ["explora-chile/**", ".github/workflows/publicar-explora-chile.yml"]
   workflow_dispatch:
 
 permissions:
@@ -14,22 +16,39 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  compilar:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: explora-chile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: explora-chile/package-lock.json
+      - run: npm ci
+      - name: Validar datos de ejemplo
+        run: npm run validar-datos
+      - name: Tipos y compilación
+        run: npm run build
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request'
+        with:
+          path: explora-chile/dist
+
   publicar:
+    if: github.event_name != 'pull_request'
+    needs: compilar
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.despliegue.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - name: Validar datos
-        run: python3 explora-chile/tools/validar_datos.py
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: explora-chile/web
       - id: despliegue
         uses: actions/deploy-pages@v4

@@ -1,11 +1,7 @@
 @echo off
-chcp 65001 >nul
-title Explora Chile
+title Explora Pucon (maqueta)
 cd /d "%~dp0"
-where py >nul 2>nul && (py server.py & goto fin)
-where python >nul 2>nul && (python server.py & goto fin)
-echo.
-echo No encontre Python. Instalalo desde https://www.python.org/downloads/
-echo (marca la casilla "Add python.exe to PATH" al instalar) y vuelve a abrir este archivo.
-:fin
+where npm >nul 2>nul || (echo Necesitas Node.js: https://nodejs.org & pause & exit /b)
+if not exist node_modules call npm install
+call npm run dev -- --open
 pause

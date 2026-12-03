@@ -1,0 +1,133 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      -71.721,
+      -39.156
+     ],
+     [
+      -71.716,
+      -39.1525
+     ],
+     [
+      -71.7095,
+      -39.1495
+     ],
+     [
+      -71.703,
+      -39.1478
+     ],
+     [
+      -71.6975,
+      -39.1448
+     ],
+     [
+      -71.6935,
+      -39.1402
+     ],
+     [
+      -71.6895,
+      -39.1355
+     ]
+    ]
+   },
+   "properties": {
+    "id": "ruta-lagunas",
+    "nombre": "Sendero Lagunas Escondidas",
+    "dificultad": "media",
+    "distancia_km": 7.2,
+    "duracion": "3 h 30 min",
+    "desnivel_m": 520
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      -71.9575,
+      -39.39
+     ],
+     [
+      -71.954,
+      -39.3955
+     ],
+     [
+      -71.95,
+      -39.401
+     ],
+     [
+      -71.946,
+      -39.4075
+     ],
+     [
+      -71.9425,
+      -39.413
+     ],
+     [
+      -71.94,
+      -39.4175
+     ]
+    ]
+   },
+   "properties": {
+    "id": "ruta-mirador-crater",
+    "nombre": "Ruta Mirador del Cráter",
+    "dificultad": "alta",
+    "distancia_km": 5.4,
+    "duracion": "4 h",
+    "desnivel_m": 1050
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      -71.95,
+      -39.286
+     ],
+     [
+      -71.94,
+      -39.289
+     ],
+     [
+      -71.93,
+      -39.292
+     ],
+     [
+      -71.92,
+      -39.294
+     ],
+     [
+      -71.91,
+      -39.2965
+     ],
+     [
+      -71.9,
+      -39.298
+     ],
+     [
+      -71.893,
+      -39.295
+     ]
+    ]
+   },
+   "properties": {
+    "id": "ruta-ribera",
+    "nombre": "Sendero Ribera del Río",
+    "dificultad": "baja",
+    "distancia_km": 4.1,
+    "duracion": "1 h 20 min",
+    "desnivel_m": 60
+   }
+  }
+ ]
+}
