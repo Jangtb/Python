@@ -8,6 +8,8 @@ brillo, eventos, clima y "Cerca de mí".
 
 🔗 Publicada en: https://jangtb.github.io/Python/
 
+![Pantallas en celular: mapa, panel de lugar, lista, clima y modo día](docs/capturas-movil.png)
+
 ## Cómo correrla
 
 Necesitas [Node.js 22](https://nodejs.org) o superior.
@@ -47,6 +49,8 @@ En Windows también puedes hacer doble clic en **`INICIAR-WINDOWS.bat`**.
 11. Modo noche (predeterminado) y modo día.
 
 En escritorio (≥ 1024 px) el mapa ocupa toda la pantalla, con un panel lateral para la lista y la ficha.
+
+![Vista de escritorio con panel lateral](docs/captura-escritorio.png)
 
 ## Qué es mock (y qué lo reemplazará)
 
