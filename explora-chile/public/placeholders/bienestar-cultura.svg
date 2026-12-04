@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 90" preserveAspectRatio="xMidYMid slice">
+<defs><radialGradient id="g" cx="50%" cy="45%" r="70%"><stop offset="0" stop-color="#F472B6" stop-opacity=".55"/><stop offset=".6" stop-color="#BE185D" stop-opacity=".25"/><stop offset="1" stop-color="#0B1020"/></radialGradient></defs>
+<rect width="120" height="90" fill="#0B1020"/><rect width="120" height="90" fill="url(#g)"/>
+<path d="M60 76 c-22 -14 -28 -26 -20 -36 c6 -7 16 -5 20 3 c4 -8 14 -10 20 -3 c8 10 2 22 -20 36 Z" fill="none" stroke="#F472B6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/>
+</svg>

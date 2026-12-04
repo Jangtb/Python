@@ -1,0 +1,90 @@
+[
+ {
+  "id": "evento-01",
+  "titulo": "Feria Costumbrista del Lago",
+  "fecha": "2026-12-12",
+  "hora": "11:00",
+  "lugar": "Costanera de Pucón",
+  "localidad": "Pucón",
+  "lat": -39.276,
+  "lng": -71.976,
+  "descripcion": "Comidas típicas, artesanía y música en vivo."
+ },
+ {
+  "id": "evento-02",
+  "titulo": "Noche de Astronomía en la Playa",
+  "fecha": "2026-12-19",
+  "hora": "22:30",
+  "lugar": "Playa de Pucón",
+  "localidad": "Pucón",
+  "lat": -39.2725,
+  "lng": -71.9785,
+  "descripcion": "Observación de estrellas con telescopios y guía."
+ },
+ {
+  "id": "evento-03",
+  "titulo": "Carrera Trail Pies de Volcán",
+  "fecha": "2027-01-09",
+  "hora": "07:30",
+  "lugar": "Base Ruta al Volcán",
+  "localidad": "Ruta al volcán",
+  "lat": -39.38,
+  "lng": -71.958,
+  "descripcion": "Trail running de 10 y 21 km entre bosques y lava."
+ },
+ {
+  "id": "evento-04",
+  "titulo": "Festival de Cerveza Artesanal",
+  "fecha": "2027-01-16",
+  "hora": "15:00",
+  "lugar": "Plaza de Villarrica",
+  "localidad": "Villarrica",
+  "lat": -39.284,
+  "lng": -72.2275,
+  "descripcion": "Cerveceras de la región, food trucks y bandas."
+ },
+ {
+  "id": "evento-05",
+  "titulo": "Encuentro de Kayak al Atardecer",
+  "fecha": "2027-01-23",
+  "hora": "19:30",
+  "lugar": "Bahía de Pucón",
+  "localidad": "Pucón",
+  "lat": -39.28,
+  "lng": -71.984,
+  "descripcion": "Salida grupal en kayak para ver la puesta de sol."
+ },
+ {
+  "id": "evento-06",
+  "titulo": "Muestra de Cocina con Piñones",
+  "fecha": "2027-01-30",
+  "hora": "12:00",
+  "lugar": "Plaza de Curarrehue",
+  "localidad": "Curarrehue",
+  "lat": -39.3592,
+  "lng": -71.5885,
+  "descripcion": "Cocineras locales comparten recetas con piñones."
+ },
+ {
+  "id": "evento-07",
+  "titulo": "Cine al Aire Libre en Caburgua",
+  "fecha": "2027-02-06",
+  "hora": "21:30",
+  "lugar": "Playa de Caburgua",
+  "localidad": "Caburgua",
+  "lat": -39.1955,
+  "lng": -71.805,
+  "descripcion": "Películas chilenas en pantalla gigante junto al lago."
+ },
+ {
+  "id": "evento-08",
+  "titulo": "Feria de Termas y Bienestar",
+  "fecha": "2027-02-13",
+  "hora": "10:00",
+  "lugar": "Sector termal de Huife",
+  "localidad": "Huife",
+  "lat": -39.242,
+  "lng": -71.685,
+  "descripcion": "Talleres de bienestar, masajes y productos naturales."
+ }
+]
