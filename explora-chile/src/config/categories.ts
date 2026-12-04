@@ -15,22 +15,22 @@ export const GRUPOS: Grupo[] = [
   {
     id: 'que-hacer', nombre: 'Qué hacer', corto: 'Qué hacer', icono: '🧗',
     color: { noche: '#22D3EE', dia: '#0E7490' },
-    subcategorias: ['actividades', 'turismo', 'rafting', 'trekking', 'termas', 'ski', 'montaña', 'vida nocturna'],
+    subcategorias: ['turismo', 'entretenimiento', 'alojamiento', 'educación'],
   },
   {
     id: 'comer-beber', nombre: 'Comer y beber', corto: 'Comer y beber', icono: '🍽️',
     color: { noche: '#FB923C', dia: '#C2410C' },
-    subcategorias: ['restaurante', 'café', 'cervecería', 'pastelería', 'heladería', 'cocina local'],
+    subcategorias: ['comida'],
   },
   {
     id: 'servicios-compras', nombre: 'Servicios y compras', corto: 'Servicios', icono: '🛍️',
     color: { noche: '#A78BFA', dia: '#6D28D9' },
-    subcategorias: ['arriendo', 'tienda outdoor', 'artesanía', 'almacén', 'servicios'],
+    subcategorias: ['compras', 'servicios'],
   },
   {
     id: 'bienestar-cultura', nombre: 'Bienestar, salud y cultura', corto: 'Bienestar y cultura', icono: '🌿',
     color: { noche: '#F472B6', dia: '#BE185D' },
-    subcategorias: ['spa', 'salud', 'farmacia', 'museo', 'cultura', 'yoga'],
+    subcategorias: ['bienestar', 'salud', 'cultura'],
   },
 ]
 

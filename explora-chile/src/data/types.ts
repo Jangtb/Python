@@ -1,21 +1,33 @@
 import type { GrupoId } from '../config/categories'
 
-/** Mismo esquema que expondrá la REST API de WordPress (listing). */
+/** Precisión de las coordenadas (la web casi nunca trae coordenadas: se geocodificó la dirección). */
+export type Ubicacion = 'exacta' | 'calle' | 'sector' | 'aproximada'
+
+/** Ficha de un comercio o servicio (hoy: copia de las fichas de explorapucon.cl). */
 export interface Place {
   id: string
   slug: string
   nombre: string
   descripcion_corta: string
+  descripcion: string
   categoria_principal: GrupoId
   subcategoria: string
   localidad: string
   lat: number
   lng: number
+  direccion: string
+  ubicacion: Ubicacion
   foto_url: string
-  rating: number
+  /** null = todavía sin reseñas. */
+  rating: number | null
   n_resenas: number
+  /** Vacío si la web no lo informa. */
   horario: string
   telefono: string
+  web: string
+  instagram: string
+  /** Ficha original en la web. */
+  url_fuente: string
   /** Plan pagado: pin con anillo y brillo más fuerte. */
   destacado: boolean
   tags: string[]

@@ -33,7 +33,7 @@ jobs:
           cache: npm
           cache-dependency-path: explora-chile/package-lock.json
       - run: npm ci
-      - name: Validar datos de ejemplo
+      - name: Validar datos
         run: npm run validar-datos
       - name: Tipos y compilación
         run: npm run build

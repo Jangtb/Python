@@ -24,6 +24,15 @@ function colorDominante(tema: Tema): unknown {
   ]
 }
 
+/**
+ * Radio del halo de los pins. `t` avanza con el tiempo: cada pin "respira" con su propio
+ * desfase (propiedad `fase`), así el mapa nunca se ve quieto.
+ */
+export function radioHalo(t: number): unknown {
+  const base = ['case', ['==', ['get', 'destacado'], true], 30, 19]
+  return ['*', base, ['+', 1, ['*', 0.16, ['sin', ['+', t, ['get', 'fase']]]]]]
+}
+
 /** Agrega fuentes y capas propias. Se llama en cada 'style.load' (también al cambiar noche/día). */
 export function agregarCapas(map: MlMap, tema: Tema) {
   const noche = tema === 'noche'
@@ -45,6 +54,8 @@ export function agregarCapas(map: MlMap, tema: Tema) {
   const esCluster: unknown = ['has', 'point_count']
   const noCluster: unknown = ['!', ['has', 'point_count']]
   const dest: unknown = ['==', ['get', 'destacado'], true]
+  // Pins sin dirección en la web: más tenues, para no aparentar una precisión que no tienen.
+  const aprox: unknown = ['==', ['get', 'aprox'], true]
 
   const capas = [
     // Rutas de trekking: tres trazos superpuestos = línea que brilla.
@@ -70,15 +81,19 @@ export function agregarCapas(map: MlMap, tema: Tema) {
     // Lugares individuales: halo difuso + núcleo nítido. Destacados con más brillo y anillo.
     { id: 'lugares-halo', type: 'circle', source: SRC.lugares, filter: noCluster,
       paint: { 'circle-color': colorPorGrupo(tema), 'circle-blur': 1,
-        'circle-radius': ['case', dest, 30, 19], 'circle-opacity': ['case', dest, noche ? 0.95 : 0.5, noche ? 0.7 : 0.32] } },
+        'circle-radius': radioHalo(0), 'circle-opacity': ['case', dest, noche ? 0.95 : 0.5, aprox, noche ? 0.3 : 0.15, noche ? 0.7 : 0.32] } },
     { id: 'lugares-anillo', type: 'circle', source: SRC.lugares, filter: ['all', noCluster, dest],
       paint: { 'circle-radius': 12, 'circle-color': 'rgba(0,0,0,0)',
         'circle-stroke-color': noche ? '#ffffff' : '#0f172a', 'circle-stroke-width': 1.6, 'circle-stroke-opacity': 0.9 } },
     { id: CAPAS_INTERACTIVAS.lugar, type: 'circle', source: SRC.lugares, filter: noCluster,
-      paint: { 'circle-color': colorPorGrupo(tema), 'circle-radius': ['case', dest, 7.5, 6],
-        'circle-stroke-color': fondo, 'circle-stroke-width': 2 } },
+      paint: { 'circle-color': colorPorGrupo(tema), 'circle-radius': ['case', dest, 7.5, aprox, 5, 6],
+        'circle-opacity': ['case', aprox, 0.6, 1], 'circle-stroke-color': fondo, 'circle-stroke-width': 2,
+        'circle-stroke-opacity': ['case', aprox, 0.6, 1] } },
 
     // Lugar seleccionado.
+    { id: 'seleccion-onda', type: 'circle', source: SRC.seleccion,
+      paint: { 'circle-radius': 19, 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-width': 2,
+        'circle-stroke-color': noche ? '#ffffff' : '#0f172a', 'circle-stroke-opacity': 0 } },
     { id: 'seleccion-anillo', type: 'circle', source: SRC.seleccion,
       paint: { 'circle-radius': 19, 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-width': 3,
         'circle-stroke-color': noche ? '#ffffff' : '#0f172a' } },
