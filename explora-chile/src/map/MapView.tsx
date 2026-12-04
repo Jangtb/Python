@@ -8,13 +8,16 @@ import { COLORES_CAPAS } from '../config/categories'
 import { LIMITES, MAP_PROVIDER, VISTA_INICIAL, VOLCAN, type Tema } from '../config/map'
 import type { EventItem, Place, RouteCollection } from '../data'
 import { formatoFecha, type LngLat } from '../lib/geo'
-import { CAPAS_INTERACTIVAS, SRC, agregarCapas, visibilidad } from './layers/appLayers'
+import type { Fase } from '../lib/sol'
+import { CAPAS_INTERACTIVAS, SRC, agregarCapas, radioHalo, visibilidad } from './layers/appLayers'
 
 export interface Enfoque { lng: number; lat: number; zoom?: number; clave: number }
 export interface Relleno { top: number; bottom: number; left: number; right: number }
 
 interface Props {
   tema: Tema
+  /** Amanecer y atardecer tiñen el mapa con luz cálida. */
+  fase: Fase
   lugares: Place[]
   eventos: EventItem[]
   rutas: RouteCollection | null
@@ -31,6 +34,10 @@ interface Props {
 
 const INTERACTIVAS = Object.values(CAPAS_INTERACTIVAS)
 setWorkerUrl(urlWorker)
+
+const sinMovimiento = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+/** Desfase estable por id, para que los pins no "respiren" todos a la vez. */
+const desfase = (id: string) => { let h = 0; for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) | 0; return (Math.abs(h) % 628) / 100 }
 
 export function MapView(props: Props) {
   const contenedor = useRef<HTMLDivElement>(null)
@@ -52,7 +59,7 @@ export function MapView(props: Props) {
       features: p.lugares.map((l) => ({
         type: 'Feature', id: l.id,
         geometry: { type: 'Point', coordinates: [l.lng, l.lat] },
-        properties: { id: l.id, grupo: l.categoria_principal, destacado: l.destacado },
+        properties: { id: l.id, grupo: l.categoria_principal, destacado: l.destacado, aprox: l.ubicacion === 'aproximada', fase: desfase(l.id) },
       })),
     })
     fuente(SRC.seleccion).setData({
@@ -76,13 +83,15 @@ export function MapView(props: Props) {
   // ---- inicialización (una sola vez)
   useEffect(() => {
     if (!contenedor.current) return
+    // Entrada de película: parte alejado y girado, y "aterriza" sobre Pucón y el volcán.
+    const intro = !sinMovimiento()
     const map = new MlMap({
       container: contenedor.current,
       style: MAP_PROVIDER.estilos[props.tema],
       center: VISTA_INICIAL.center,
-      zoom: VISTA_INICIAL.zoom,
-      pitch: VISTA_INICIAL.pitch,
-      bearing: VISTA_INICIAL.bearing,
+      zoom: intro ? VISTA_INICIAL.zoom - 1.6 : VISTA_INICIAL.zoom,
+      pitch: intro ? 0 : VISTA_INICIAL.pitch,
+      bearing: intro ? -35 : VISTA_INICIAL.bearing,
       maxBounds: LIMITES,
       maxPitch: 60,
       attributionControl: false,
@@ -98,6 +107,22 @@ export function MapView(props: Props) {
       sincronizar()
       animarAparicion(map)
     })
+    if (intro) map.once('load', () => map.easeTo({ ...VISTA_INICIAL, duration: 2800, easing: (k) => 1 - (1 - k) ** 3 }))
+
+    // Pins que respiran y onda expansiva en el lugar elegido (~25 fps, se pausa si la pestaña no está visible).
+    let raf = 0
+    let ultimoCuadro = 0
+    const animar = (t: number) => {
+      raf = requestAnimationFrame(animar)
+      if (t - ultimoCuadro < 40 || document.hidden || !map.getLayer('lugares-halo')) return
+      ultimoCuadro = t
+      const s = t / 1000
+      map.setPaintProperty('lugares-halo', 'circle-radius', radioHalo(s * 1.6) as never)
+      const k = (s % 1.8) / 1.8
+      map.setPaintProperty('seleccion-onda', 'circle-radius', 19 + k * 34)
+      map.setPaintProperty('seleccion-onda', 'circle-stroke-opacity', 0.85 * (1 - k))
+    }
+    if (!sinMovimiento()) raf = requestAnimationFrame(animar)
 
     // Clicks
     map.on('click', CAPAS_INTERACTIVAS.cluster, async (e: MapLayerMouseEvent) => {
@@ -124,12 +149,12 @@ export function MapView(props: Props) {
     el.className = 'marcador-volcan'
     el.style.setProperty('--c', COLORES_CAPAS.volcan[props.tema])
     el.setAttribute('aria-label', `${VOLCAN.nombre}, ${VOLCAN.altura_m} metros`)
-    el.innerHTML = `<span class="triangulo"></span><span class="etiqueta">${VOLCAN.nombre} · ${VOLCAN.altura_m.toLocaleString('es-CL')} m</span>`
+    el.innerHTML = `<span class="brasa"></span><span class="triangulo"></span><span class="etiqueta">${VOLCAN.nombre} · ${VOLCAN.altura_m.toLocaleString('es-CL')} m</span>`
     marcadorVolcan.current = new Marker({ element: el, anchor: 'bottom' }).setLngLat([VOLCAN.lng, VOLCAN.lat]).addTo(map)
 
     const ro = new ResizeObserver(() => map.resize())
     ro.observe(contenedor.current)
-    return () => { ro.disconnect(); map.remove(); mapa.current = null }
+    return () => { cancelAnimationFrame(raf); ro.disconnect(); map.remove(); mapa.current = null }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -179,6 +204,7 @@ export function MapView(props: Props) {
   return (
     <div className="absolute inset-0">
       <div ref={contenedor} className="h-full w-full" role="application" aria-label="Mapa de Pucón y la zona lacustre" />
+      <div className={`luz-mapa luz-${props.fase}`} aria-hidden />
     </div>
   )
 }

@@ -1,18 +1,24 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useState } from 'react'
 import type { Tema } from '../config/map'
+import type { ModoTema } from '../hooks/useTemaSolar'
 import { BotonRedondo } from './ui'
 
 interface Props {
   tema: Tema
+  modoTema: ModoTema
   onTema: () => void
+  onSorpresa: () => void
   capas: { eventos: boolean; rutas: boolean }
   onCapas: (c: { eventos: boolean; rutas: boolean }) => void
   buscando: boolean
   onCercaDeMi: () => void
 }
 
-export function MapControls({ tema, onTema, capas, onCapas, buscando, onCercaDeMi }: Props) {
+const ETIQUETA_MODO: Record<ModoTema, string> = { auto: 'automático según el sol', dia: 'día fijo', noche: 'noche fijo' }
+const SIGUIENTE: Record<ModoTema, ModoTema> = { auto: 'dia', dia: 'noche', noche: 'auto' }
+
+export function MapControls({ tema, modoTema, onTema, onSorpresa, capas, onCapas, buscando, onCercaDeMi }: Props) {
   const [menuCapas, setMenuCapas] = useState(false)
   return (
     <div className="flex flex-col items-end gap-2.5">
@@ -44,8 +50,19 @@ export function MapControls({ tema, onTema, capas, onCapas, buscando, onCercaDeM
           )}
         </AnimatePresence>
       </div>
-      <BotonRedondo onClick={onTema} aria-label={tema === 'noche' ? 'Cambiar a modo día' : 'Cambiar a modo noche'}>
-        <span aria-hidden>{tema === 'noche' ? '☀️' : '🌙'}</span>
+      <BotonRedondo
+        onClick={onTema}
+        className="relative"
+        aria-label={`Luz del mapa: ${ETIQUETA_MODO[modoTema]}. Cambiar a ${ETIQUETA_MODO[SIGUIENTE[modoTema]]}`}
+        title={ETIQUETA_MODO[modoTema]}
+      >
+        <span aria-hidden>{modoTema === 'auto' ? (tema === 'noche' ? '🌙' : '☀️') : modoTema === 'noche' ? '🌙' : '☀️'}</span>
+        <span aria-hidden className={`absolute -bottom-1 -right-1 rounded-full px-1.5 text-[10px] font-bold leading-4 ${modoTema === 'auto' ? 'bg-acento text-white noche:text-[#0b1020]' : 'bg-suave/30 text-texto'}`}>
+          {modoTema === 'auto' ? 'AUTO' : 'FIJO'}
+        </span>
+      </BotonRedondo>
+      <BotonRedondo onClick={onSorpresa} aria-label="Sorpréndeme: ir a un lugar al azar" title="Sorpréndeme">
+        <span aria-hidden>🎲</span>
       </BotonRedondo>
       <BotonRedondo onClick={onCercaDeMi} aria-label="Cerca de mí" aria-busy={buscando}>
         <span aria-hidden className={buscando ? 'animate-spin' : ''}>{buscando ? '⏳' : '📍'}</span>

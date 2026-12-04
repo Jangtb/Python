@@ -1,4 +1,5 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import type { ButtonHTMLAttributes, ImgHTMLAttributes, ReactNode } from 'react'
+import type { GrupoId } from '../config/categories'
 
 /** Botón redondo flotante (área táctil de 48 px). */
 export function BotonRedondo({ activo, children, className = '', ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { activo?: boolean }) {
@@ -15,13 +16,31 @@ export function BotonRedondo({ activo, children, className = '', ...rest }: Butt
   )
 }
 
-export function Estrellas({ rating, n }: { rating: number; n?: number }) {
+export function Estrellas({ rating, n }: { rating: number | null; n?: number }) {
+  if (rating === null) return <span className="text-sm text-suave">Sin reseñas aún</span>
   return (
     <span className="inline-flex items-center gap-1 text-sm" aria-label={`Evaluación ${rating.toLocaleString('es-CL')} de 5`}>
       <span className="text-amber-400" aria-hidden>★</span>
       <b>{rating.toLocaleString('es-CL', { minimumFractionDigits: 1 })}</b>
       {n !== undefined && <span className="text-suave">({n.toLocaleString('es-CL')})</span>}
     </span>
+  )
+}
+
+/** Foto remota de la ficha; si falla, usa la ilustración del grupo. */
+export function Foto({ src, grupo, ...rest }: ImgHTMLAttributes<HTMLImageElement> & { grupo: GrupoId }) {
+  return (
+    <img
+      {...rest}
+      src={src}
+      alt=""
+      referrerPolicy="no-referrer"
+      onError={(e) => {
+        const img = e.currentTarget
+        const reserva = `placeholders/${grupo}.svg`
+        if (!img.src.endsWith(reserva)) img.src = reserva
+      }}
+    />
   )
 }
 

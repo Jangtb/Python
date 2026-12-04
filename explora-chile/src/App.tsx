@@ -1,5 +1,5 @@
 import { AnimatePresence } from 'motion/react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BottomSheet } from './components/BottomSheet'
 import { CategoryChips } from './components/CategoryChips'
 import { ListView, type Orden } from './components/ListView'
@@ -10,14 +10,14 @@ import { SearchBox, coincide } from './components/SearchBox'
 import { Toast } from './components/Toast'
 import { WeatherWidget } from './components/WeatherWidget'
 import type { GrupoId } from './config/categories'
-import type { Tema } from './config/map'
 import { repo, type EventItem, type Place, type RouteCollection, type WeatherReport } from './data'
 import { useFavorites } from './hooks/useFavorites'
 import { useGeolocation } from './hooks/useGeolocation'
 import { abrirFicha, cerrarFicha, useHashRoute } from './hooks/useHashRoute'
 import { useMediaQuery } from './hooks/useMediaQuery'
+import { useTemaSolar, type ModoTema } from './hooks/useTemaSolar'
 import { distanciaKm } from './lib/geo'
-import { guardar, leer } from './lib/storage'
+import { horaChile } from './lib/sol'
 import { MapView, type Enfoque, type Relleno } from './map/MapView'
 import { PlaceDetail } from './screens/PlaceDetail'
 
@@ -38,13 +38,13 @@ export function App() {
   }, [])
 
   // ---------------- estado de la interfaz
-  const [tema, setTema] = useState<Tema>(() => leer<Tema>('explora:tema', 'noche'))
+  const { modo: modoTema, tema, fase, sol, siguienteCambio, ciclarModo } = useTemaSolar()
   const [grupos, setGrupos] = useState<GrupoId[]>([])
   const [localidad, setLocalidad] = useState('')
   const [consulta, setConsulta] = useState('')
   const [soloFavoritos, setSoloFavoritos] = useState(false)
   const [vista, setVista] = useState<'mapa' | 'lista'>('mapa')
-  const [orden, setOrden] = useState<Orden>('rating')
+  const [orden, setOrden] = useState<Orden>('nombre')
   const [capas, setCapas] = useState({ eventos: true, rutas: true })
   const [sel, setSel] = useState<Seleccion>(null)
   const [enfoque, setEnfoque] = useState<Enfoque | null>(null)
@@ -59,8 +59,38 @@ export function App() {
   useEffect(() => {
     document.documentElement.classList.toggle('tema-noche', tema === 'noche')
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', tema === 'noche' ? '#0b1020' : '#eef2f7')
-    guardar('explora:tema', tema)
   }, [tema])
+
+  const ciclarTema = () => {
+    const sig: Record<ModoTema, string> = {
+      auto: 'Modo día fijo.',
+      dia: 'Modo noche fijo.',
+      noche: `Automático: el mapa sigue al sol de Pucón (sale ${horaChile(sol.salida)}, se pone ${horaChile(sol.puesta)}).`,
+    }
+    setToast(sig[modoTema])
+    ciclarModo()
+  }
+
+  // Al abrir, en automático: cuenta cuándo cambia la luz.
+  useEffect(() => {
+    if (modoTema !== 'auto') return
+    const t = window.setTimeout(() => setToast(
+      tema === 'noche'
+        ? `🌙 Mapa nocturno: es de noche en Pucón. Amanece a las ${horaChile(siguienteCambio)}.`
+        : `☀️ Mapa de día: el sol se pone a las ${horaChile(siguienteCambio)} y el mapa pasará a modo noche.`,
+    ), 1800)
+    return () => window.clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // ---------------- sorpréndeme: un lugar al azar de lo que está filtrado
+  const sorprender = () => {
+    const pool = filtradosRef.current.length ? filtradosRef.current : lugares
+    if (!pool.length) return
+    const p = pool[Math.floor(Math.random() * pool.length)]
+    elegirLugar(p)
+    setToast(`🎲 ¿Conocías ${p.nombre}?`)
+  }
 
   // ---------------- filtros (instantáneos)
   const filtrados = useMemo(
@@ -74,6 +104,8 @@ export function App() {
       ),
     [lugares, grupos, localidad, soloFavoritos, favoritos, consulta],
   )
+  const filtradosRef = useRef(filtrados)
+  filtradosRef.current = filtrados
   const eventosVisibles = useMemo(() => eventos.filter((e) => !localidad || e.localidad === localidad), [eventos, localidad])
 
   const distancias = useMemo(
@@ -83,7 +115,7 @@ export function App() {
   const ordenados = useMemo(() => {
     const arr = [...filtrados]
     if (orden === 'distancia' && distancias) arr.sort((a, b) => distancias.get(a.id)! - distancias.get(b.id)!)
-    else arr.sort((a, b) => Number(b.destacado) - Number(a.destacado) || b.rating - a.rating)
+    else arr.sort((a, b) => Number(b.destacado) - Number(a.destacado) || a.nombre.localeCompare(b.nombre, 'es'))
     return arr
   }, [filtrados, orden, distancias])
 
@@ -183,6 +215,7 @@ export function App() {
     <div className="fixed inset-0 overflow-hidden">
       <MapView
         tema={tema}
+        fase={fase}
         lugares={filtrados}
         eventos={eventosVisibles}
         rutas={rutas}
@@ -257,7 +290,9 @@ export function App() {
       <div className={`absolute right-3 z-20 ${escritorio ? 'top-4' : 'top-[calc(8.75rem+env(safe-area-inset-top))]'} ${!escritorio && vista === 'lista' ? 'hidden' : ''}`}>
         <MapControls
           tema={tema}
-          onTema={() => setTema((t) => (t === 'noche' ? 'dia' : 'noche'))}
+          modoTema={modoTema}
+          onTema={ciclarTema}
+          onSorpresa={sorprender}
           capas={capas}
           onCapas={setCapas}
           buscando={estadoGps === 'buscando'}
@@ -265,7 +300,7 @@ export function App() {
         />
       </div>
 
-      <Toast mensaje={toast} onCerrar={cerrarToast} />
+      <Toast mensaje={toast} onCerrar={cerrarToast} arriba={!escritorio && !!sel && vista === 'mapa'} />
 
       <AnimatePresence>
         {lugarFicha && (

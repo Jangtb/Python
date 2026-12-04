@@ -96,3 +96,35 @@ body {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+/* ---------- Luz del mapa según la hora (amanecer / atardecer / noche) ---------- */
+.luz-mapa {
+  position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  transition: opacity 2.5s ease, background 2.5s ease;
+}
+.luz-amanecer {
+  opacity: 1; mix-blend-mode: multiply;
+  background: linear-gradient(180deg, rgba(255, 168, 196, .55) 0%, rgba(255, 206, 160, .35) 50%, rgba(255, 236, 200, .12) 100%);
+}
+.luz-atardecer {
+  opacity: 1; mix-blend-mode: multiply;
+  background: linear-gradient(180deg, rgba(255, 128, 64, .6) 0%, rgba(244, 114, 150, .4) 45%, rgba(167, 139, 250, .22) 100%);
+}
+/* De noche: una viñeta azul que hace resaltar los pins luminosos. */
+.luz-noche {
+  opacity: 1;
+  background: radial-gradient(120% 90% at 50% 55%, rgba(11, 16, 32, 0) 55%, rgba(5, 8, 20, .4) 100%);
+}
+
+/* ---------- Volcán: de noche el cráter brilla como brasa ---------- */
+.marcador-volcan .brasa { display: none; }
+.tema-noche .marcador-volcan .brasa {
+  display: block; position: absolute; top: -10px; width: 22px; height: 22px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 190, 90, .95) 0%, rgba(255, 90, 50, .55) 40%, rgba(255, 60, 40, 0) 70%);
+  animation: brasa 2.6s ease-in-out infinite;
+}
+.marcador-volcan { position: relative; }
+@keyframes brasa {
+  0%, 100% { transform: scale(.85); opacity: .7; }
+  50% { transform: scale(1.35); opacity: 1; }
+}

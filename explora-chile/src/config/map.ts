@@ -10,7 +10,7 @@ export const MAP_PROVIDER = {
     dia: 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json',
   } satisfies Record<Tema, string>,
   // Se suma a la atribución que ya trae el estilo (OpenStreetMap + CARTO).
-  atribucionExtra: 'Datos de lugares: ejemplo (mock)',
+  atribucionExtra: 'Comercios: <a href="https://explorapucon.cl" target="_blank" rel="noopener">explorapucon.cl</a>',
 }
 
 /** Tipografía disponible en el servidor de glifos de CARTO (para etiquetas propias). */
