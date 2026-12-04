@@ -98,6 +98,25 @@ describe("acceso por enlace", () => {
     expect(await accounts.viewerFromSessionToken(token)).toBeNull();
   });
 
+  it("quien se agrega a ADMIN_EMAILS después de registrarse recibe el rol al entrar", async () => {
+    const v = await member("tarde@example.com");
+    expect(v.user.role).toBe("member");
+    const previous = process.env.ADMIN_EMAILS;
+    process.env.ADMIN_EMAILS = `${previous},Tarde@Example.com`;
+    try {
+      await accounts.requestLoginLink("tarde@example.com");
+      const userId = await accounts.consumeLoginLink(await lastMailToken("tarde@example.com", "/cuenta/acceder"));
+      const { token } = await accounts.createSession(userId);
+      expect((await accounts.viewerFromSessionToken(token))!.user.role).toBe("admin");
+    } finally {
+      process.env.ADMIN_EMAILS = previous;
+    }
+    // Un miembro que no está en la lista no cambia de rol al entrar.
+    await accounts.requestLoginLink("doble@example.com");
+    const otherId = await accounts.consumeLoginLink(await lastMailToken("doble@example.com", "/cuenta/acceder"));
+    expect((await db.first<{ role: string }>(`SELECT role FROM users WHERE id = ?`, otherId))!.role).toBe("member");
+  });
+
   it("una cuenta suspendida no puede entrar", async () => {
     const v = await member("susp@example.com");
     await setUser(v.user.id, "status = 'suspended'");

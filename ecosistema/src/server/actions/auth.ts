@@ -6,9 +6,23 @@ import type { ActionState } from "@/lib/action-state";
 import { assertHuman, rateLimit, verifyTurnstile } from "@/server/antispam";
 import { clientIp, endSession, getViewer, safeNext, startSession } from "@/server/auth/session";
 import { AppError } from "@/server/errors";
+import { integrations, serverEnv } from "@/config/env";
 import { consumeLoginLink, registerAccount, requestLoginLink, updateProfile } from "@/server/services/accounts";
 import { loginSchema, profileSchema, registerSchema } from "@/validation/schemas";
 import { runAction } from "./run";
+
+/**
+ * Sin proveedor de correo (y sin modo de pruebas) nadie podría recibir el enlace:
+ * se avisa con claridad en vez de decir "revisa tu correo".
+ */
+function assertEmailAvailable() {
+  if (!integrations.email && !serverEnv.exposeDevLinks) {
+    throw new AppError(
+      "unavailable",
+      "El sitio todavía no tiene configurado el envío de correos, así que por ahora no es posible registrarse ni ingresar. Si administras el sitio, configura Resend (ver docs/DESPLIEGUE.md).",
+    );
+  }
+}
 
 /** El enlace de acceso conserva la página a la que la persona quería volver. */
 function withNext(link: string | undefined, next: string): string | undefined {
@@ -19,6 +33,7 @@ function withNext(link: string | undefined, next: string): string | undefined {
 export async function registerAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   return runAction(formData, registerSchema, async (data, raw) => {
     assertHuman(raw);
+    assertEmailAvailable();
     const ip = await clientIp();
     await rateLimit(`register:${ip ?? "unknown"}`, 5, 60 * 60_000);
     await verifyTurnstile(raw, ip);
@@ -33,6 +48,7 @@ export async function registerAction(_prev: ActionState, formData: FormData): Pr
 export async function requestLoginAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   return runAction(formData, loginSchema, async (data, raw) => {
     assertHuman(raw);
+    assertEmailAvailable();
     const ip = await clientIp();
     await rateLimit(`login:${ip ?? "unknown"}`, 20, 15 * 60_000);
     await rateLimit(`login:${data.email}`, 5, 15 * 60_000);
