@@ -38,7 +38,7 @@ export function agregarCapas(map: MlMap, tema: Tema) {
   const noche = tema === 'noche'
   const fondo = noche ? TINTE_NOCHE.fondo : '#ffffff'
 
-  if (noche) tintarEstiloNocturno(map)
+  if (noche) tintarEstiloNocturno(map) // solo actúa si el mapa base es vectorial
 
   for (const id of Object.values(SRC)) {
     if (map.getSource(id)) continue

@@ -106,9 +106,13 @@ WordPress: hay que activarlo (`show_in_rest`) o crear un endpoint propio.
 
 ## Mapa base
 
-El proveedor y las URL de los estilos están en `src/config/map.ts` (hoy: CARTO Dark Matter
-y Positron, en vectores, sin token). La atribución © OpenStreetMap © CARTO se muestra siempre.
-⚠️ Para producción hay que revisar la licencia de CARTO o migrar a teselas propias (Protomaps u OpenMapTiles).
+Mapa **satelital** (Esri World Imagery, sin token), definido en `src/config/map.ts` en dos versiones:
+
+- **Día:** la imagen satelital con nombres y caminos encima.
+- **Noche:** la misma imagen oscurecida y teñida de azul, con los caminos en tono ámbar, como luces de ciudad.
+
+Las tipografías de los números y las fechas vienen de CARTO. La atribución (© Esri, Maxar, Earthstar Geographics) se muestra siempre.
+⚠️ Para producción hay que revisar las condiciones de Esri o usar otro proveedor satelital con token (MapTiler, Mapbox).
 
 ## Estructura
 
