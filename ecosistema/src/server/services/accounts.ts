@@ -78,6 +78,10 @@ export interface RegisterInput {
 }
 
 export async function registerAccount(input: RegisterInput): Promise<{ userId: string; devLink?: string }> {
+  const isAdmin = serverEnv.adminEmails.includes(input.email);
+  if (serverEnv.email.prelaunch && !isAdmin) {
+    throw new AppError("unavailable", "El registro en la comunidad abre próximamente. Mientras tanto puedes leer las conversaciones y escribirnos desde Contacto.");
+  }
   const db = await getDb();
   if (await db.first(`SELECT 1 AS x FROM users WHERE email = ?`, input.email)) {
     throw new AppError("conflict", "Ya existe una cuenta con ese correo. Ingresa con un enlace de acceso.", { email: "Este correo ya está registrado." });
@@ -87,7 +91,6 @@ export async function registerAccount(input: RegisterInput): Promise<{ userId: s
   }
   const id = uuid();
   const now = nowIso();
-  const isAdmin = serverEnv.adminEmails.includes(input.email);
   try {
     await db.batch([
       {
@@ -102,11 +105,23 @@ export async function registerAccount(input: RegisterInput): Promise<{ userId: s
   }
   const token = await issueToken(db, "login", id, REGISTER_TTL_MS);
   const link = loginLink(token);
-  const result = await sendEmail({
-    to: input.email,
-    subject: "Activa tu cuenta · Comunidad de Datos",
-    text: `Hola ${input.displayName}:\n\nPara confirmar tu correo y entrar a la Comunidad de Datos, abre este enlace (válido por 48 horas):\n\n${link}\n\nSi no creaste esta cuenta, ignora este mensaje.`,
-  });
+  let result;
+  try {
+    result = await sendEmail({
+      to: input.email,
+      subject: "Activa tu cuenta · Comunidad de Datos",
+      text: `Hola ${input.displayName}:\n\nPara confirmar tu correo y entrar a la Comunidad de Datos, abre este enlace (válido por 48 horas):\n\n${link}\n\nSi no creaste esta cuenta, ignora este mensaje.`,
+    });
+  } catch (error) {
+    // Sin el correo no hay forma de entrar: no dejar una cuenta a medias.
+    await db.batch([
+      { sql: `DELETE FROM tokens WHERE subject = ?`, params: [id] },
+      { sql: `DELETE FROM profiles WHERE userId = ?`, params: [id] },
+      { sql: `DELETE FROM users WHERE id = ?`, params: [id] },
+    ]);
+    console.error("[accounts] No se pudo enviar el correo de registro:", error);
+    throw new AppError("unavailable", "No pudimos enviarte el correo de activación. Inténtalo nuevamente en unos minutos.");
+  }
   return { userId: id, devLink: devLinkIfLocal(result, link) };
 }
 

@@ -7,7 +7,7 @@ import { getViewer } from "@/server/auth/session";
 import { ArticleBody } from "@/components/editorial/ArticleBody";
 import { ArticleCard } from "@/components/editorial/ArticleCard";
 import { ShareButtons } from "@/components/editorial/ShareButtons";
-import { NewsletterForm } from "@/components/forms/NewsletterForm";
+import { NewsletterSignup } from "@/components/forms/NewsletterSignup";
 import { JsonLd } from "@/components/ui/JsonLd";
 import { Breadcrumbs } from "@/components/ui/primitives";
 import { articleReadingMinutes, pillarName, relatedArticles, tableOfContents } from "@/lib/content";
@@ -203,7 +203,7 @@ export default async function ArticlePage({ params }: { params: Params }) {
               <span className="eyebrow">Boletín DCD</span>
               <p className="h2">¿Te sirvió? Recibe el próximo artículo en tu correo.</p>
             </div>
-            <NewsletterForm source={`articulo:${slug}`} idPrefix="art-nl" />
+            <NewsletterSignup source={`articulo:${slug}`} idPrefix="art-nl" />
           </div>
         </div>
       </section>

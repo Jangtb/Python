@@ -38,6 +38,15 @@ export const serverEnv = {
     get contactInbox() {
       return read("CONTACT_INBOX");
     },
+    /**
+     * Modo previo al lanzamiento: con el remitente de prueba de Resend
+     * (@resend.dev) solo se puede escribir al dueño de la cuenta de Resend,
+     * así que el registro abierto y el boletín quedan en pausa. Se abren solos
+     * al usar un remitente del dominio propio.
+     */
+    get prelaunch() {
+      return /@resend\.dev>?\s*$/i.test(read("EMAIL_FROM") ?? "");
+    },
   },
   brevo: {
     get apiKey() {

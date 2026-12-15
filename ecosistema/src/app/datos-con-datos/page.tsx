@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { site } from "@/config/site";
 import { ArticleCard } from "@/components/editorial/ArticleCard";
-import { NewsletterForm } from "@/components/forms/NewsletterForm";
+import { NewsletterSignup } from "@/components/forms/NewsletterSignup";
 import { ArrowRight } from "@/components/ui/icons";
 import { PageHero, SectionHead } from "@/components/ui/primitives";
 import { contentSource } from "@/server/content";
@@ -101,7 +101,7 @@ export default async function DcdHome() {
               <span className="eyebrow">Boletín DCD</span>
               <h2 className="h2">Recibe los nuevos artículos en tu correo.</h2>
             </div>
-            <NewsletterForm source="dcd" idPrefix="dcd-nl" />
+            <NewsletterSignup source="dcd" idPrefix="dcd-nl" />
           </div>
         </div>
       </section>
