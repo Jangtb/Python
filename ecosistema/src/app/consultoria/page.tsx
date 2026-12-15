@@ -4,6 +4,7 @@ import { contactChannels, site } from "@/config/site";
 import { engagementSteps, focusAreas, principles, profile as defaultProfile } from "@/content/consulting";
 import { getProfile } from "@/server/services/profile";
 import { Portrait } from "@/components/consulting/Portrait";
+import { MetricsBand, ProjectTeaser } from "@/components/consulting/ProfileSections";
 import { ArrowRight } from "@/components/ui/icons";
 import { JsonLd } from "@/components/ui/JsonLd";
 import { CtaBand, Provisional, SectionHead } from "@/components/ui/primitives";
@@ -23,6 +24,10 @@ export const dynamic = "force-dynamic";
 export default async function ConsultingPage() {
   const [groups, profile] = await Promise.all([contentSource.listServiceGroups(), getProfile()]);
   const isProvisional = (field: string) => profile.provisional.includes(field);
+  // Destacados: los marcados; si no hay ninguno marcado, los primeros. Máximo 3.
+  const indexed = profile.projects.map((project, index) => ({ project, index }));
+  const marked = indexed.filter((p) => p.project.featured);
+  const featured = (marked.length ? marked : indexed).slice(0, 3);
   return (
     <>
       {/* Schema Person solo cuando la identidad es real (no provisional). */}
@@ -70,6 +75,14 @@ export default async function ConsultingPage() {
         </div>
       </header>
 
+      {profile.metrics.length > 0 && (
+        <section className="section section--tight" aria-label="Cifras clave">
+          <div className="container">
+            <MetricsBand metrics={profile.metrics} />
+          </div>
+        </section>
+      )}
+
       <section className="section" aria-labelledby="enfoque">
         <div className="container split">
           <div className="stack">
@@ -115,6 +128,28 @@ export default async function ConsultingPage() {
           </div>
         </div>
       </section>
+
+      {featured.length > 0 && (
+        <section className="section section--white section--bordered" aria-labelledby="proyectos-destacados">
+          <div className="container">
+            <SectionHead
+              id="proyectos-destacados"
+              eyebrow="Proyectos"
+              title="Algunos proyectos recientes."
+              action={
+                <Link href="/consultoria/experiencia#proyectos" className="link-arrow">
+                  Ver experiencia completa <span aria-hidden="true"><ArrowRight size={14} /></span>
+                </Link>
+              }
+            />
+            <div className="grid grid--3">
+              {featured.map(({ project, index }) => (
+                <ProjectTeaser key={`${project.title}-${index}`} project={project} index={index} />
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
 
       <section className="section" aria-labelledby="proceso">
         <div className="container">

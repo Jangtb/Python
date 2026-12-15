@@ -2,6 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { beforeAll, describe, expect, it } from "vitest";
 import { nodeSqliteAdapter, type SqlDb } from "@/server/db/sql";
 import { parseArticleMarkdown, safeImageSrc, youtubeId } from "@/lib/markdown";
+import { profileContentSchema } from "@/validation/schemas";
 
 process.env.SEED_DEMO = "false";
 process.env.ADMIN_EMAILS = "editora@example.com";
@@ -172,3 +173,65 @@ describe("imágenes y perfil", () => {
     await expect(profile.saveProfile(member, { name: "x" })).rejects.toThrow("Solo administración");
   });
 });
+
+describe("perfil ampliado: cifras, especialidades, proyectos, metodologías y herramientas", () => {
+  const form = (lists: Record<string, unknown>) => ({
+    name: "Javiera Tapia",
+    ...Object.fromEntries(Object.entries(lists).map(([k, v]) => [k, JSON.stringify(v)])),
+  });
+
+  it("valida las listas, descarta filas vacías y normaliza etiquetas", () => {
+    const parsed = profileContentSchema.parse(
+      form({
+        metrics: [{ value: "30+", label: "proyectos" }, { value: "", label: "" }],
+        areaYears: [{ area: "Ingeniería de datos", years: "8.5" }, { area: "", years: 3 }],
+        projects: [
+          { title: "Plataforma regulatoria", sector: "Banca", methodologies: ["Kimball", "Kimball", ""], tools: ["Databricks"], featured: true },
+          { title: "" },
+        ],
+        methodologies: [{ name: "DAMA-DMBOK", description: "Marco de gobierno" }],
+        toolGroups: [{ category: "Cloud", items: ["Azure", "AWS"] }],
+        timeline: [{ period: "2021 – hoy", role: "Arquitecta" }],
+      }),
+    );
+    expect(parsed.metrics).toEqual([{ value: "30+", label: "proyectos" }]);
+    expect(parsed.areaYears).toEqual([{ area: "Ingeniería de datos", years: 8.5 }]);
+    expect(parsed.projects).toHaveLength(1);
+    expect(parsed.projects[0]).toMatchObject({ title: "Plataforma regulatoria", client: "", methodologies: ["Kimball"], featured: true });
+    expect(parsed.timeline[0]).toEqual({ period: "2021 – hoy", role: "Arquitecta", organization: "", summary: "" });
+  });
+
+  it("rechaza JSON inválido, demasiados elementos y años fuera de rango", () => {
+    expect(profileContentSchema.safeParse({ metrics: "{no es json" }).success).toBe(false);
+    expect(profileContentSchema.safeParse(form({ metrics: Array.from({ length: 9 }, () => ({ value: "1", label: "x" })) })).success).toBe(false);
+    expect(profileContentSchema.safeParse(form({ areaYears: [{ area: "X", years: 99 }] })).success).toBe(false);
+    expect(profileContentSchema.safeParse(form({ projects: [{ title: "x".repeat(141) }] })).success).toBe(false);
+  });
+
+  it("guarda y devuelve todas las secciones; sin datos, las listas quedan vacías", async () => {
+    const empty = await profile.getProfile();
+    // El perfil guardado en la prueba anterior no incluía las secciones nuevas.
+    expect(empty.metrics).toEqual([]);
+    expect(empty.projects).toEqual([]);
+    const data = profileContentSchema.parse(
+      form({
+        metrics: [{ value: "12+", label: "años en tecnología" }],
+        areaYears: [{ area: "Data Governance", years: 5 }],
+        projects: [{ title: "Gobierno de datos corporativo", sector: "Retail", results: "Glosario con 200 términos", tools: ["Purview"] }],
+        methodologies: [{ name: "Data Mesh", description: "" }],
+        toolGroups: [{ category: "Gobierno", items: ["Purview"] }],
+        timeline: [],
+      }),
+    );
+    await profile.saveProfile(admin, data);
+    const after = await profile.getProfile();
+    expect(after.metrics).toEqual([{ value: "12+", label: "años en tecnología" }]);
+    expect(after.projects[0]!.results).toBe("Glosario con 200 términos");
+    expect(after.toolGroups[0]!.items).toEqual(["Purview"]);
+    // Con grupos de herramientas, la lista simple deja de ser provisional y se deriva de ellos.
+    expect(after.provisional).not.toContain("stack");
+    expect(after.stack).toEqual(["Purview"]);
+    await expect(profile.saveProfile(member, data)).rejects.toThrow("Solo administración");
+  });
+});
+
