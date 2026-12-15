@@ -12,7 +12,7 @@ Todo se hace desde el navegador, en **`/admin`**, sin tocar código. Los cambios
 |---|---|
 | **Artículos** | Escribir, editar, publicar y despublicar artículos de Datos con Datos |
 | **Imágenes** | Subir fotos y reutilizarlas en artículos y en tu perfil |
-| **Perfil profesional** | Tu nombre, foto, presentación, herramientas y trayectoria (sección Consultoría) |
+| **Perfil profesional** | Tu nombre, foto, presentación, cifras, años por especialidad, proyectos, metodologías, herramientas y trayectoria (sección Consultoría) |
 | Moderación, Eventos, Solicitudes, Miembros | Gestión de la comunidad y de los contactos |
 
 ## Escribir un artículo
@@ -63,9 +63,19 @@ Diagramas disponibles: `network-request`, `cloud-layers`, `token-prediction`, `a
 
 ## Perfil profesional
 
-En **Perfil profesional** completa tu nombre, fotografía (vertical 4:5 recomendada), titular, propuesta de valor, presentación, ubicación, herramientas y trayectoria (`Periodo | Rol | Organización | Descripción`, una experiencia por línea).
+En **Perfil profesional** hay siete bloques. Cada lista se edita fila por fila: **+ Agregar**, **↑/↓** para ordenar y **Quitar** para eliminar. Al terminar pulsa **Guardar perfil** (barra fija abajo).
 
-Cada campo que completas deja de mostrarse como **provisional** (subrayado punteado) en las páginas de Consultoría. Los que dejes vacíos siguen mostrando el texto de ejemplo marcado.
+| Bloque | Qué escribir | Dónde aparece |
+|---|---|---|
+| **Presentación** | Foto (vertical 4:5), nombre, ubicación, titular, propuesta de valor, presentación breve | Consultoría y Experiencia |
+| **Cifras** | Hasta 8 cifras: valor corto (`30+`, `12`, `15 años`) y descripción (`proyectos entregados`, `empresas`) | Franja de cifras en Consultoría y Experiencia |
+| **Años por especialidad** | Área (`Ingeniería de datos`, `Data Governance`, `Arquitectura`, `Análisis de datos`, `Tecnología`) y años (admite decimales, ej. 4.5) | Gráfico de barras en Experiencia |
+| **Proyectos** | Nombre, sector, cliente (opcional, déjalo vacío si es confidencial), periodo, rol, desafío, qué hiciste y cómo, resultados, metodologías y herramientas (separadas por coma). Marca **Destacar** para mostrarlo en Consultoría | Experiencia (completo) y Consultoría (hasta 3 destacados) |
+| **Metodologías** | Nombre (`DAMA-DMBOK`, `Data Mesh`, `Scrum`) y cómo la aplicas | Experiencia |
+| **Herramientas** | Grupos por categoría (`Nube`, `Procesamiento`, `Gobierno`, `Visualización`) con sus herramientas separadas por coma | Experiencia |
+| **Trayectoria** | Periodo, rol, organización y descripción de cada experiencia | Experiencia |
+
+Los bloques vacíos no se muestran en la web. Los campos de presentación, herramientas y trayectoria que no completes siguen mostrando el texto de ejemplo marcado como **provisional**. Escribe solo cifras y proyectos reales y verificables.
 
 ## Qué sigue en el código
 

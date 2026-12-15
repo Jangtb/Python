@@ -214,14 +214,35 @@ await step("Registro de administración (ADMIN_EMAILS) y aprobación en moderaci
   await card.waitFor({ state: "detached" });
 });
 
-await step("Editor: perfil profesional con foto se refleja en Consultoría", async () => {
+await step("Editor: perfil profesional (foto, cifras, especialidades, proyectos) se refleja en Consultoría y Experiencia", async () => {
   await a.goto(`${BASE}/admin/perfil`);
   await a.fill("#name", `Nombre Prueba ${run}`);
   await a.fill("#location", "Santiago, Chile");
   await a.setInputFiles('input[type="file"]', { name: "retrato.png", mimeType: "image/png", buffer: samplePng() });
   await a.getByText("Imagen subida").waitFor();
+  // Secciones ampliadas: una cifra, una especialidad y un proyecto destacado.
+  const metrics = a.locator("fieldset", { has: a.locator("legend", { hasText: /^Cifras$/ }) });
+  await metrics.getByRole("button", { name: "+ Agregar cifra" }).click();
+  await metrics.getByLabel("Cifra", { exact: true }).fill("30+");
+  await metrics.getByLabel("Descripción", { exact: true }).fill(`proyectos ${run}`);
+  const areas = a.locator("fieldset", { has: a.locator("legend", { hasText: /^Especialidades$/ }) });
+  await areas.getByRole("button", { name: "+ Agregar especialidad" }).click();
+  await areas.getByLabel("Especialidad", { exact: true }).fill("Data Governance");
+  await areas.getByLabel("Años de experiencia").fill("6");
+  const projects = a.locator("fieldset", { has: a.locator("legend", { hasText: /^Proyectos$/ }) });
+  await projects.getByRole("button", { name: "+ Agregar proyecto" }).click();
+  await projects.getByLabel("Nombre del proyecto").fill(`Proyecto de prueba ${run}`);
+  await projects.getByLabel("Sector o tipo de organización").fill("Retail");
+  await projects.getByLabel("Resultados").fill("Cierre mensual de 10 a 3 días");
+  await projects.getByLabel("Herramientas", { exact: true }).fill("Databricks, Power BI");
+  await projects.getByLabel(/Destacar en la página principal/).check();
   await a.click('button:has-text("Guardar perfil")');
   await a.getByText("Perfil actualizado").waitFor();
+  await v.goto(`${BASE}/consultoria/experiencia`);
+  await v.getByText(`proyectos ${run}`).waitFor();
+  await v.getByText("Data Governance").first().waitFor();
+  await v.locator(".project-case h3", { hasText: `Proyecto de prueba ${run}` }).waitFor();
+  await v.locator(".project-case .tag", { hasText: "Databricks" }).waitFor();
   await v.goto(`${BASE}/consultoria`);
   await v.getByText(`Nombre Prueba ${run}`).first().waitFor();
   const src = await v.locator("img.portrait").getAttribute("src");
@@ -320,7 +341,7 @@ await step("Administración: crear un evento", async () => {
   await v.getByText(`Charla de prueba ${run}`).waitFor();
 });
 
-for (const path of ["/admin/articulos/nuevo", "/", "/datos-con-datos", "/datos-con-datos/articulos/que-pasa-cuando-abres-una-pagina-web", "/consultoria", "/consultoria/servicios", "/consultoria/talleres/calidad-de-datos-en-la-practica", "/comunidad", "/comunidad/discusiones", "/comunidad/eventos/meetup-datos-santiago", "/contacto", "/cuenta/registro"]) {
+for (const path of ["/admin/articulos/nuevo", "/admin/perfil", "/consultoria/experiencia", "/", "/datos-con-datos", "/datos-con-datos/articulos/que-pasa-cuando-abres-una-pagina-web", "/consultoria", "/consultoria/servicios", "/consultoria/talleres/calidad-de-datos-en-la-practica", "/comunidad", "/comunidad/discusiones", "/comunidad/eventos/meetup-datos-santiago", "/contacto", "/cuenta/registro"]) {
   await step(`Accesibilidad (axe, WCAG 2.2 AA): ${path}`, async () => {
     const p = await (path.startsWith("/admin") ? admin : visitor).newPage();
     await p.goto(`${BASE}${path}`);

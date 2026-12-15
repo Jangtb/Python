@@ -201,6 +201,55 @@ export const articleSchema = z.object({
   intent: z.enum(["draft", "publish"]).default("draft"),
 });
 
+/* — Listas del perfil: llegan como JSON desde el editor de listas del panel — */
+const txt = (max: number) => z.string().trim().max(max, `Admite hasta ${max} caracteres.`).default("");
+const words = (maxItems: number, maxLen: number) =>
+  z
+    .array(z.string().trim().max(maxLen))
+    .max(maxItems)
+    .default([])
+    .transform((list) => Array.from(new Set(list.filter(Boolean))));
+
+/** Convierte el JSON de un campo oculto y lo valida; filas vacías se descartan. */
+function jsonList<T extends z.ZodType>(item: T, maxItems: number, isEmpty: (row: z.infer<T>) => boolean, label: string) {
+  return z
+    .string()
+    .optional()
+    .default("[]")
+    .transform((raw, ctx) => {
+      try {
+        return JSON.parse(raw || "[]") as unknown;
+      } catch {
+        ctx.addIssue({ code: "custom", message: `${label}: datos con formato inválido.` });
+        return z.NEVER;
+      }
+    })
+    .pipe(z.array(item).max(maxItems, `${label}: máximo ${maxItems} elementos.`))
+    .transform((rows) => rows.filter((r) => !isEmpty(r as z.infer<T>)) as z.infer<T>[]);
+}
+
+export const metricItem = z.object({ value: txt(12), label: txt(60) });
+export const areaYearsItem = z.object({
+  area: txt(60),
+  years: z.coerce.number().min(0, "Los años no pueden ser negativos.").max(60, "Revisa los años (máximo 60).").default(0),
+});
+export const projectItem = z.object({
+  title: txt(140),
+  sector: txt(100),
+  client: txt(100),
+  period: txt(60),
+  role: txt(100),
+  challenge: txt(1200),
+  approach: txt(2000),
+  results: txt(1200),
+  methodologies: words(12, 60),
+  tools: words(20, 40),
+  featured: z.boolean().default(false),
+});
+export const methodologyItem = z.object({ name: txt(80), description: txt(400) });
+export const toolGroupItem = z.object({ category: txt(60), items: words(30, 40) });
+export const timelineItem = z.object({ period: txt(60), role: txt(100), organization: txt(100), summary: txt(600) });
+
 export const profileContentSchema = z.object({
   name: z.string().trim().max(80).default(""),
   headline: z.string().trim().max(120).default(""),
@@ -208,10 +257,10 @@ export const profileContentSchema = z.object({
   shortBio: z.string().trim().max(1200).default(""),
   location: z.string().trim().max(120).default(""),
   photoMediaId: z.string().trim().optional().transform((v) => (v ? v : null)),
-  stack: z
-    .string()
-    .optional()
-    .default("")
-    .transform((raw) => raw.split(",").map((s) => s.trim()).filter(Boolean).slice(0, 30)),
-  timeline: z.string().optional().default("").transform(parseTimelineText),
+  metrics: jsonList(metricItem, 8, (r) => !r.value && !r.label, "Cifras"),
+  areaYears: jsonList(areaYearsItem, 12, (r) => !r.area, "Años por especialidad"),
+  projects: jsonList(projectItem, 30, (r) => !r.title, "Proyectos"),
+  methodologies: jsonList(methodologyItem, 30, (r) => !r.name, "Metodologías"),
+  toolGroups: jsonList(toolGroupItem, 12, (r) => !r.category && r.items.length === 0, "Herramientas"),
+  timeline: jsonList(timelineItem, 30, (r) => !r.period && !r.role && !r.organization && !r.summary, "Trayectoria"),
 });

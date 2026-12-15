@@ -8,6 +8,9 @@ import { requireAdmin } from "./articles";
  * Perfil profesional: valores por defecto en src/content/consulting.ts,
  * sobrescritos por lo que se edita en /admin/perfil (tabla site_settings).
  * Un campo deja de marcarse como "provisional" cuando se guarda desde el panel.
+ * Las secciones nuevas (cifras, años por área, proyectos, metodologías y
+ * herramientas agrupadas) no tienen valores por defecto: solo se muestran
+ * cuando se completan, para no publicar datos inventados.
  */
 
 export interface TimelineEntry {
@@ -15,6 +18,41 @@ export interface TimelineEntry {
   role: string;
   organization: string;
   summary: string;
+}
+
+export interface Metric {
+  value: string;
+  label: string;
+}
+
+export interface AreaYears {
+  area: string;
+  years: number;
+}
+
+export interface Project {
+  title: string;
+  sector: string;
+  /** Opcional: solo si hay permiso para nombrar al cliente. */
+  client: string;
+  period: string;
+  role: string;
+  challenge: string;
+  approach: string;
+  results: string;
+  methodologies: string[];
+  tools: string[];
+  featured: boolean;
+}
+
+export interface Methodology {
+  name: string;
+  description: string;
+}
+
+export interface ToolGroup {
+  category: string;
+  items: string[];
 }
 
 export interface ProfessionalProfile {
@@ -27,20 +65,35 @@ export interface ProfessionalProfile {
   photoUrl: string | null;
   stack: string[];
   timeline: TimelineEntry[];
+  metrics: Metric[];
+  areaYears: AreaYears[];
+  projects: Project[];
+  methodologies: Methodology[];
+  toolGroups: ToolGroup[];
   provisional: string[];
 }
 
-type Stored = Partial<Omit<ProfessionalProfile, "provisional" | "photoUrl">>;
+export type StoredProfile = Partial<Omit<ProfessionalProfile, "provisional" | "photoUrl">>;
 
-export async function getProfile(): Promise<ProfessionalProfile> {
+function filled(v: unknown): boolean {
+  return v !== undefined && v !== null && v !== "" && !(Array.isArray(v) && v.length === 0);
+}
+
+export async function getStoredProfile(): Promise<StoredProfile> {
   const db = await getDb();
   const row = await db.first<{ value: string }>(`SELECT value FROM site_settings WHERE key = 'profile'`);
-  const stored = json<Stored>(row?.value, {});
-  const set = (k: keyof Stored) => stored[k] !== undefined && stored[k] !== null && stored[k] !== "" && !(Array.isArray(stored[k]) && (stored[k] as unknown[]).length === 0);
+  return json<StoredProfile>(row?.value, {});
+}
+
+export async function getProfile(): Promise<ProfessionalProfile> {
+  const stored = await getStoredProfile();
+  const set = (k: keyof StoredProfile) => filled(stored[k]);
   const photoMediaId = stored.photoMediaId ?? null;
+  const toolGroups = set("toolGroups") ? stored.toolGroups! : [];
   const provisional = defaults.provisional.filter((field) => {
     if (field === "photo") return !photoMediaId;
-    return !set(field as keyof Stored);
+    if (field === "stack") return !set("stack") && !set("toolGroups");
+    return !set(field as keyof StoredProfile);
   });
   return {
     name: set("name") ? stored.name! : defaults.name,
@@ -50,13 +103,18 @@ export async function getProfile(): Promise<ProfessionalProfile> {
     location: set("location") ? stored.location! : defaults.location,
     photoMediaId,
     photoUrl: photoMediaId ? `/media/${photoMediaId}` : null,
-    stack: set("stack") ? stored.stack! : defaults.stack,
+    stack: set("stack") ? stored.stack! : toolGroups.length ? toolGroups.flatMap((g) => g.items) : defaults.stack,
     timeline: set("timeline") ? stored.timeline! : defaults.timeline,
+    metrics: stored.metrics ?? [],
+    areaYears: stored.areaYears ?? [],
+    projects: stored.projects ?? [],
+    methodologies: stored.methodologies ?? [],
+    toolGroups,
     provisional,
   };
 }
 
-export async function saveProfile(viewerInput: Viewer | null, input: Stored): Promise<void> {
+export async function saveProfile(viewerInput: Viewer | null, input: StoredProfile): Promise<void> {
   const viewer = requireAdmin(viewerInput);
   const db = await getDb();
   await db.run(
