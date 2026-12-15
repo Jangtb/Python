@@ -6,7 +6,7 @@ import { EcosystemDiagram } from "@/components/diagrams/Visual";
 import { ArticleCard } from "@/components/editorial/ArticleCard";
 import { ThreadRow } from "@/components/community/ThreadRow";
 import { EventCard } from "@/components/community/EventCard";
-import { NewsletterForm } from "@/components/forms/NewsletterForm";
+import { NewsletterSignup } from "@/components/forms/NewsletterSignup";
 import { ArrowRight } from "@/components/ui/icons";
 import { CtaBand, EmptyState, SectionHead } from "@/components/ui/primitives";
 import { JsonLd } from "@/components/ui/JsonLd";
@@ -262,7 +262,7 @@ export default async function HomePage() {
               </h2>
               <p className="muted">Nuevos artículos, recursos y eventos de la comunidad. Sin spam y con baja en un clic.</p>
             </div>
-            <NewsletterForm source="home" />
+            <NewsletterSignup source="home" />
           </div>
           <CtaBand
             eyebrow="Conversemos"

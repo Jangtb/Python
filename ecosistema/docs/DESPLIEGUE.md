@@ -40,6 +40,17 @@ npm run deploy
 
 Las variables `NEXT_PUBLIC_*` se toman de `.env.local` (o `.env.production`) al compilar.
 
+## Modo previo al lanzamiento (sin dominio propio)
+
+Sin dominio propio, Resend solo permite el remitente de prueba `onboarding@resend.dev`, que **solo entrega correos al dueño de la cuenta de Resend**. Con `EMAIL_FROM` en `@resend.dev`, el sitio entra solo en **modo previo al lanzamiento**:
+
+- **Registro en la comunidad**: muestra "La comunidad abre pronto". Solo los correos de `ADMIN_EMAILS` pueden crear cuenta, desde `/cuenta/registro?admin=1`, y entrar.
+- **Boletín**: muestra "El boletín abre próximamente".
+- **Contacto**: funciona. El aviso llega a `CONTACT_INBOX` (tu correo) y la solicitud queda en *Admin → Solicitudes*. No se envía copia a quien escribe.
+- **Panel de administración**: funciona con normalidad.
+
+Al verificar un dominio en Resend y cambiar `EMAIL_FROM` a una dirección de ese dominio, todo se abre automáticamente, sin volver a publicar.
+
 ## Dominio propio
 
 Con un dominio propio (por ejemplo `datoscondatos.cl`): agrégalo a Cloudflare (*Add a domain*) y cambia los DNS en tu registrador. Luego asígnalo en *Workers & Pages → datoscondatos → Settings → Domains & Routes → Add → Custom domain*. Después actualiza la variable `NEXT_PUBLIC_SITE_URL` y vuelve a publicar.

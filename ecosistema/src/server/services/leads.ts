@@ -15,7 +15,7 @@ import { isModerator } from "./community";
 
 export type ContactInput = Omit<ContactRequest, "id" | "status" | "createdAt">;
 
-export async function createContactRequest(input: ContactInput): Promise<{ id: string }> {
+export async function createContactRequest(input: ContactInput): Promise<{ id: string; confirmationSent: boolean }> {
   const db = await getDb();
   const dup = await db.first(`SELECT 1 AS x FROM contact_requests WHERE email = ? AND message = ? AND createdAt > ?`, input.email, input.message, isoAgo(86_400_000));
   if (dup) throw new AppError("conflict", "Ya recibimos esta misma solicitud. Te responderemos a la brevedad.");
@@ -60,7 +60,9 @@ export async function createContactRequest(input: ContactInput): Promise<{ id: s
       }),
     );
   }
-  jobs.push(
+  // En modo previo al lanzamiento Resend solo entrega al dueño de la cuenta: no se envía copia a quien escribe.
+  const sendConfirmation = !serverEnv.email.prelaunch;
+  if (sendConfirmation) jobs.push(
     sendEmail({
       to: input.email,
       subject: "Recibimos tu solicitud · Datos con Datos",
@@ -69,7 +71,8 @@ export async function createContactRequest(input: ContactInput): Promise<{ id: s
   );
   const results = await Promise.allSettled(jobs);
   for (const r of results) if (r.status === "rejected") console.error("[contacto] Falló un correo:", r.reason);
-  return { id };
+  const confirmationSent = sendConfirmation && results[results.length - 1]?.status === "fulfilled";
+  return { id, confirmationSent };
 }
 
 export async function listContactRequests(viewer: Viewer | null): Promise<ContactRequest[]> {
@@ -96,6 +99,7 @@ export const NEWSLETTER_CONSENT =
  * confirmados se sincronizan con Brevo, si está configurado.
  */
 export async function subscribe(email: string, source: string): Promise<{ devLink?: string; already?: boolean }> {
+  if (serverEnv.email.prelaunch) throw new AppError("unavailable", "El boletín abre próximamente.");
   const db = await getDb();
   const existing = await db.first<{ id: string; status: string }>(`SELECT id, status FROM subscribers WHERE email = ?`, email);
   if (existing?.status === "confirmed") return { already: true };

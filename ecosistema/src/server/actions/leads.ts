@@ -24,12 +24,12 @@ export async function contactAction(_prev: ActionState, formData: FormData): Pro
     const ip = await clientIp();
     await rateLimit(`contact:${ip ?? "unknown"}`, 5, 60 * 60_000);
     await verifyTurnstile(raw, ip);
-    await createContactRequest({
+    const { confirmationSent } = await createContactRequest({
       ...data,
       type: data.type as ContactRequest["type"],
     });
     return {
-      message: `Gracias, ${data.name.split(" ")[0]}. Recibimos tu solicitud y te enviamos una copia a ${data.email}. Te responderé personalmente, normalmente dentro de dos días hábiles.`,
+      message: `Gracias, ${data.name.split(" ")[0]}. Recibimos tu solicitud${confirmationSent ? ` y te enviamos una copia a ${data.email}` : ""}. Te responderé personalmente a ${data.email}, normalmente dentro de dos días hábiles.`,
     };
   });
 }

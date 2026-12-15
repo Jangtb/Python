@@ -126,6 +126,46 @@ describe("acceso por enlace", () => {
   });
 });
 
+describe("modo previo al lanzamiento (remitente @resend.dev)", () => {
+  it("solo ADMIN_EMAILS puede registrarse; boletín en pausa; contacto sin copia al remitente", async () => {
+    process.env.EMAIL_FROM = "Datos con Datos <onboarding@resend.dev>";
+    try {
+      const before = await db.first<{ n: number }>(`SELECT COUNT(*) AS n FROM users`);
+      await expect(accounts.registerAccount({ displayName: "Visita", handle: "visita-pre", email: "visita@example.com" })).rejects.toThrow("abre próximamente");
+      expect((await db.first<{ n: number }>(`SELECT COUNT(*) AS n FROM users`))!.n).toBe(before!.n);
+      await expect(leads.subscribe("lectora@example.com", "test")).rejects.toThrow("próximamente");
+      const sentBefore = await db.first<{ n: number }>(`SELECT COUNT(*) AS n FROM outbox WHERE recipient = 'consulta@example.com'`);
+      const { confirmationSent } = await leads.createContactRequest({
+        name: "Consulta",
+        organization: null,
+        email: "consulta@example.com",
+        type: "general",
+        message: "Mensaje de prueba en modo previo al lanzamiento.",
+        budget: null,
+        contactPreference: "correo",
+        reference: null,
+      });
+      expect(confirmationSent).toBe(false);
+      expect((await db.first<{ n: number }>(`SELECT COUNT(*) AS n FROM outbox WHERE recipient = 'consulta@example.com'`))!.n).toBe(sentBefore!.n);
+      // La persona administradora sí puede crear su cuenta.
+      process.env.ADMIN_EMAILS = "admin@example.com,admin-pre@example.com";
+      await expect(accounts.registerAccount({ displayName: "Admin Pre", handle: "admin-pre", email: "admin-pre@example.com" })).resolves.toBeTruthy();
+    } finally {
+      delete process.env.EMAIL_FROM;
+      process.env.ADMIN_EMAILS = "admin@example.com";
+    }
+  });
+
+  it("con remitente de dominio propio el registro está abierto", async () => {
+    process.env.EMAIL_FROM = "Datos con Datos <hola@datoscondatos.cl>";
+    try {
+      await expect(accounts.registerAccount({ displayName: "Abierta", handle: "abierta", email: "abierta@example.com" })).resolves.toBeTruthy();
+    } finally {
+      delete process.env.EMAIL_FROM;
+    }
+  });
+});
+
 describe("comunidad: publicación y moderación", () => {
   it("exige sesión y correo verificado para publicar", async () => {
     await expect(community.createThread(null, "discussion", thread)).rejects.toThrow("Inicia sesión");
@@ -306,7 +346,7 @@ describe("boletín, contacto y límites", () => {
     ))!;
     const m = await leads.adminMetrics(admin);
     expect(m.members).toBeGreaterThan(5);
-    expect(m.newRequests).toBe(1);
+    expect(m.newRequests).toBe(2); // la del modo previo al lanzamiento + la de "solicitudes"
     expect(m.outbox.length).toBeGreaterThan(0);
   });
 });
