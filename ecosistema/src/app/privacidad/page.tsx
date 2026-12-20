@@ -26,7 +26,7 @@ export default function PrivacyPage() {
             <li><strong>Boletín:</strong> correo, fecha y texto del consentimiento otorgado.</li>
           </ul>
           <h2>Cookies y analítica</h2>
-          <p>Usamos una única cookie técnica para mantener tu sesión iniciada. El sitio se aloja en Cloudflare, que procesa las solicitudes para entregarlo de forma segura. Si la analítica está activa, usamos Plausible, que no utiliza cookies ni recopila datos personales.</p>
+          <p>Usamos una única cookie técnica para mantener tu sesión iniciada. El sitio se aloja en Cloudflare, que procesa las solicitudes para entregarlo de forma segura. Para conocer tendencias de visitas (páginas vistas, país, tipo de dispositivo y sitio de origen) usamos Cloudflare Web Analytics, que no utiliza cookies ni identifica a las personas.</p>
           <p>Los videos de YouTube solo se cargan cuando decides reproducirlos, desde el dominio youtube-nocookie.com.</p>
           <h2>Qué es público</h2>
           <p>Tu perfil muestra solo nombre visible, usuario, especialidad, biografía, intereses, organización (si la agregas), enlaces y tus publicaciones. Tu correo nunca se muestra.</p>
