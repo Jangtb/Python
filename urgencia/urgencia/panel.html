@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="es" data-modo="vivo">
+<head>
+<meta charset="utf-8">
+<title>Pizarra de urgencia</title>
+<meta name="claude:search" content="Panel de un servicio de urgencia ficticio. Muestra quién sigue en la cola, quién superó su tiempo objetivo, los boxes en uso y las alertas a medida que ocurren. Se puede reproducir un día simulado, pausarlo y saltar a sus momentos clave. Pizarra o tablero de triage con avisos.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fff,#0c1a1c);--ink:light-dark(#10201f,#e9f3f2);--sub:light-dark(#4c6160,#9db5b3);--line:light-dark(#d5e0df,#24393b);
+--campo:light-dark(#0b4f55,#0a3a3f);--panel:light-dark(#e8f1f0,#12262a);--alarma:light-dark(#c8102e,#ff6b7a);
+--c1:#d3122e;--c2:#f07c00;--c3:#ffd100;--c4:#2f9e44;--c5:#2777c9}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,b,.n,.cat{font-family:"Barlow Semi Condensed","Arial Narrow",sans-serif}
+h1,h2,p,ol,ul{margin:0;padding:0}ol,ul{list-style:none}
+h2{font-size:24px;line-height:1.1;font-weight:600}
+.n{font-variant-numeric:tabular-nums}
+header,main,footer{padding:20px max(16px,calc((100vw - 1240px)/2))}
+header{background:var(--campo);color:#fff}
+.top{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:baseline;justify-content:space-between}
+h1{font-size:22px;font-weight:600}
+#hora{font-size:22px;font-weight:600}
+#sigue{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px 20px;align-items:center;margin:18px 0}
+#sigue .cat{font-size:44px;width:88px;height:88px;border-radius:14px}
+#quien{font:700 clamp(34px,6vw,52px)/1.05 "Barlow Semi Condensed","Arial Narrow",sans-serif}
+#porque{max-width:60ch;margin-top:4px}
+.cifras{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid #ffffff40;padding-top:12px;gap:12px}
+.cifras b{display:block;font-size:32px;line-height:1;font-weight:700}.cifras span{font-size:14px}
+button,select{font:600 16px/1.2 Barlow,"Segoe UI",sans-serif;min-height:44px;padding:8px 16px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button:disabled{opacity:.55;cursor:default}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+header button{background:#fff;color:#0b4f55;border-color:#fff}
+header .avisos{background:transparent;color:#fff;border-color:#ffffff80;min-height:44px}
+:focus-visible{outline:3px solid #ffd100;outline-offset:2px}
+.demo{background:var(--panel);padding:12px max(16px,calc((100vw - 1240px)/2));display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.demo p{font-size:14px;color:var(--sub);flex:1 1 100%}
+#linea{flex:1 1 200px;height:44px;accent-color:#0b7a83;margin:0}
+main{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:28px 40px}
+.cab{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding-bottom:10px;border-bottom:2px solid var(--ink)}
+.cab span{font-size:14px;color:var(--sub)}
+.cat{display:grid;place-items:center;font-weight:700;font-size:20px;width:44px;height:44px;border-radius:8px;color:#fff;background:var(--c1)}
+.k2{background:var(--c2);color:#1d0f00}.k3{background:var(--c3);color:#231c00}.k4{background:var(--c4);color:#04180a}.k5{background:var(--c5)}
+#cola li{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:2px 14px;padding:10px 0;border-bottom:1px solid var(--line);align-items:center}
+#cola .cat{grid-row:span 2}
+#cola b{font-size:20px;font-weight:600}#cola small,#avisos small{font-size:14px;color:var(--sub)}
+#cola .t{text-align:right;font-size:18px;font-weight:600}
+#cola .tarde .t,.rojo{color:var(--alarma)}
+.barra{grid-column:2/4;height:8px;border-radius:4px;background:var(--line);position:relative;overflow:hidden}
+.barra i{position:absolute;inset:0 auto 0 0;background:var(--sub);border-radius:4px}.tarde .barra i{background:var(--alarma)}
+.barra u{position:absolute;left:50%;top:0;bottom:0;width:2px;background:var(--ink)}
+#avisos{max-height:560px;overflow-y:auto}
+#avisos li{padding:10px 0;border-bottom:1px solid var(--line);display:grid;grid-template-columns:52px minmax(0,1fr);gap:0 8px}
+#avisos p{overflow-wrap:anywhere}#avisos small{grid-column:2;overflow-wrap:anywhere}
+.ancho{grid-column:1/-1}
+#boxes{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:14px}
+#boxes li{border-radius:10px;padding:12px 14px;background:var(--panel);min-height:92px}
+#boxes b{font-size:20px;display:block}#boxes .uso{background:var(--campo);color:#fff}#boxes span{font-size:14px;display:block}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 6px}
+#registro li{padding:9px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.vacio{padding:18px 0;color:var(--sub)}
+footer{color:var(--sub);font-size:14px}
+#toasts{position:fixed;right:16px;bottom:16px;width:min(380px,calc(100vw - 32px));display:grid;gap:8px;z-index:5;pointer-events:none}
+#toasts div{background:var(--ink);color:var(--bg);border-radius:10px;padding:12px 16px;box-shadow:0 6px 24px #0005;animation:sube .25s}
+#toasts b{display:block;font-size:18px}
+@keyframes sube{from{transform:translateY(12px);opacity:0}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+@media(max-width:820px){main{grid-template-columns:minmax(0,1fr)}#avisos{max-height:360px}}
+@media(max-width:560px){#sigue{grid-template-columns:64px minmax(0,1fr);gap:12px}#sigue .cat{width:64px;height:64px;font-size:32px}#sigue button{grid-column:1/-1}.cifras b{font-size:26px}.cifras span{font-size:13px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="top"><h1>Pizarra de urgencia</h1><span class="n" id="hora"></span>
+    <button class="avisos" id="activar" aria-pressed="false">Activar avisos</button></div>
+  <section id="sigue" aria-label="Siguiente persona">
+    <span class="cat" id="scat"></span><div><p id="quien">Cargando…</p><p id="porque"></p></div>
+    <button id="asignar" hidden>Asignar box</button></section>
+  <div class="cifras" id="cifras"></div>
+</header>
+<section class="demo" id="grab" aria-label="Reproducción" hidden>
+  <button id="play">Pausar</button>
+  <select id="vel" aria-label="Velocidad"><option value="1000">1 min por segundo</option><option value="500">2 min por segundo</option><option value="200">5 min por segundo</option></select>
+  <input type="range" id="linea" min="0" value="0" aria-label="Hora del día">
+  <span id="saltos" style="display:flex;flex-wrap:wrap;gap:8px"></span>
+  <p>Día ficticio ya simulado por el servicio real. Solo se reproduce: para llamar pacientes o cortar el sistema de camas, ejecuta la demo local.</p>
+</section>
+<section class="demo" id="vivo" aria-label="Controles de la demo" hidden>
+  <button id="pausa">Pausar</button>
+  <select id="velv" aria-label="Velocidad"><option value="0.5">1 min cada 2 s</option><option value="1">1 min por segundo</option><option value="2">2 min por segundo</option><option value="4">4 min por segundo</option></select>
+  <button id="auto" aria-pressed="true">Asignación automática</button>
+  <button id="caido" aria-pressed="false">Cortar sistema de camas</button>
+  <button id="repetir">Repetir último evento</button>
+  <button id="altamala">Enviar alta sin triage</button>
+  <p id="eco" role="status">Datos ficticios. Estos controles existen solo en la demo.</p>
+</section>
+<main>
+  <section><div class="cab"><h2>Cola de espera</h2><span>La marca de la barra es el tiempo objetivo</span></div><ol id="cola"></ol></section>
+  <section><div class="cab"><h2>Alertas</h2><span id="nalertas"></span></div><ul id="avisos"></ul></section>
+  <section class="ancho"><div class="cab"><h2>Boxes</h2><span id="camas"></span></div><ul id="boxes"></ul></section>
+  <section class="ancho"><div class="cab"><h2>Registro</h2></div><div class="tabs" id="tabs"></div><ul id="registro"></ul></section>
+</main>
+<footer>Datos 100 % ficticios. No usar para decisiones clínicas.</footer>
+<div id="toasts" role="status" aria-live="polite"></div>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const hora = f => esc((f || '').slice(11, 16));
+const dur = m => { m = Math.floor(m); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0'); };
+const cat = c => `<span class="cat k${+c}">C${+c}</span>`;
+const TITULO = {tiempo_excedido: 'Superó su tiempo objetivo', pendiente_de_box: 'Pendiente de box', saturacion: 'Saturación', conflicto_box: 'Conflicto de box'};
+const ESTADO = {pendiente_de_box: 'Pendiente de box', box_asignado: 'Box listo', en_espera: ''};
+const grabado = document.documentElement.dataset.modo === 'grabacion';
+let datos, tab = 'escalamientos', vistas = null, avisar = false, audio;
+
+// ---- dibujo
+function dibujar(d) {
+  datos = d;
+  const s = d.siguiente, tarde = d.cola.filter(p => p.excedido).length;
+  $('hora').textContent = (d.ahora || '').slice(11, 16);
+  $('scat').hidden = !s;
+  $('quien').textContent = s ? s.paciente_id : d.cola.length ? 'Todos tienen box' : 'Nadie en espera';
+  if (s) {
+    $('scat').className = 'cat k' + s.categoria; $('scat').textContent = 'C' + s.categoria;
+    $('porque').textContent = `Es quien sigue: espera hace ${dur(s.espera_min)}` +
+      (s.objetivo_min ? `, objetivo ${dur(s.objetivo_min)}.` : ', debe entrar de inmediato.') +
+      (s.escalado ? ` Subió desde C${s.categoria_triage} por espera.` : '') +
+      (s.estado === 'pendiente_de_box' ? ' El sistema de camas no le ha dado box; se sigue intentando.' : '');
+  } else $('porque').textContent = '';
+  $('asignar').hidden = grabado || !s;
+  const total = d.demo?.boxes?.length;
+  $('cifras').innerHTML = [[d.cola.length, 'en espera'], [tarde, 'fuera de plazo'],
+    [d.cola.filter(p => p.estado === 'pendiente_de_box').length, 'pendientes de box'],
+    total ? [total - d.boxes.length, 'boxes libres'] : [d.boxes.length, 'boxes en uso']]
+    .map(([n, t]) => `<div><b class="n">${n}</b><span>${t}</span></div>`).join('');
+  $('cola').innerHTML = d.cola.map(p => {
+    const falta = p.objetivo_min - p.espera_min, notas = [];
+    if (ESTADO[p.estado]) notas.push(ESTADO[p.estado] + (p.box ? ': ' + p.box : ''));
+    if (p.escalado) notas.push(`Subió desde C${p.categoria_triage}`);
+    if (p.excedido) notas.push(`<span class="rojo">${dur(p.exceso_min)} fuera de plazo</span>`);
+    else if (falta <= p.objetivo_min / 4) notas.push(`Vence en ${dur(falta)}`);
+    const ancho = p.objetivo_min ? Math.min(100, p.espera_min / p.objetivo_min * 50) : 100;
+    return `<li class="${p.excedido ? 'tarde' : ''}">${cat(p.categoria)}<div><b>${esc(p.paciente_id)}</b> <small>${
+      notas.map(n => n.startsWith('<') ? n : esc(n)).join(', ')}</small></div><span class="t n">${dur(p.espera_min)}</span>
+      <div class="barra"><i style="width:${ancho}%"></i><u></u></div></li>`;
+  }).join('') || '<li class="vacio" style="display:block">No hay nadie esperando.</li>';
+  $('nalertas').textContent = d.alertas.length + ' hoy';
+  $('avisos').innerHTML = d.alertas.slice(-40).reverse().map(a =>
+    `<li><span class="n">${hora(a.momento)}</span><p><b>${esc(TITULO[a.tipo] || a.tipo)}</b> ${esc(a.paciente_id)}</p><small>${esc(a.detalle)}</small></li>`)
+    .join('') || '<li class="vacio" style="display:block">Sin alertas.</li>';
+  const uso = Object.fromEntries(d.boxes.map(b => [b.box, b]));
+  $('boxes').innerHTML = [...new Set([...(d.demo?.boxes || []), ...Object.keys(uso)])].map(b => uso[b]
+    ? `<li class="uso"><b>${esc(b)}</b>${esc(uso[b].paciente_id)}, C${+uso[b].categoria}<span>${uso[b].estado === 'box_asignado' ? 'Reservado, por entrar' : 'En atención'}</span></li>`
+    : `<li><b>${esc(b)}</b><span>Libre</span></li>`).join('') || '<li>Ningún box en uso.</li>';
+  $('camas').innerHTML = d.demo?.caido ? '<span class="rojo">Sistema de camas sin respuesta</span>' : '';
+  const grupos = {escalamientos: 'Escalamientos', rechazos: 'Rechazados', duplicados: 'Repetidos'};
+  $('tabs').innerHTML = Object.entries(grupos).map(([k, t]) =>
+    `<button id="tab-${k}" data-k="${k}" aria-pressed="${k === tab}">${t} (${d[k].length})</button>`).join('');
+  const fila = {
+    escalamientos: r => `<b>${esc(r.paciente_id)}</b> pasó de C${+r.de} a C${+r.a} a las ${hora(r.momento)}. ${esc(r.motivo)}`,
+    rechazos: r => `<b>${esc(r.event_id)}</b> ${esc(r.tipo)} de ${esc(r.paciente_id)} (${hora(r.fecha_hora)}). ${esc(r.motivo)}`,
+    duplicados: r => `<b>${esc(r.event_id)}</b> llegó otra vez y no tuvo efecto${r.contenido_distinto ? ', pero traía otro contenido' : ''}.`}[tab];
+  $('registro').innerHTML = d[tab].slice(-30).reverse().map(r => `<li>${fila(r)}</li>`).join('') || '<li class="vacio">Sin registros.</li>';
+  if (vistas !== null && d.alertas.length > vistas) notificar(d.alertas.slice(vistas));
+  vistas = d.alertas.length;
+}
+// El foco del teclado sobrevive al redibujo de las pestañas.
+function pintar(d) { const f = document.activeElement?.id; dibujar(d); if (f?.startsWith('tab-')) $(f)?.focus(); }
+$('tabs').onclick = e => { const k = e.target.dataset.k; if (k) { tab = k; pintar(datos); } };
+
+// ---- avisos
+function notificar(nuevas) {
+  for (const a of nuevas.slice(-3)) {
+    const t = document.createElement('div'), b = document.createElement('b');
+    b.textContent = (TITULO[a.tipo] || a.tipo) + (a.paciente_id ? ': ' + a.paciente_id : '');
+    t.append(b, a.detalle.split(':')[0] === 'sistema de camas sin respuesta tras 3 intentos' ? 'El sistema de camas no respondió en 3 intentos.' : a.detalle);
+    $('toasts').append(t); setTimeout(() => t.remove(), 6000);
+    while ($('toasts').children.length > 3) $('toasts').firstChild.remove();
+    try { if (avisar && Notification.permission === 'granted') new Notification(b.textContent, {body: a.detalle, tag: 'alerta-' + a.id}); } catch {}
+  }
+  if (avisar && audio) [0, .18].forEach((r, i) => {
+    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + r;
+    o.frequency.value = i ? 880 : 660; g.gain.setValueAtTime(.15, t); g.gain.exponentialRampToValueAtTime(.001, t + .16);
+    o.connect(g).connect(audio.destination); o.start(t); o.stop(t + .17);
+  });
+}
+$('activar').onclick = async () => {
+  avisar = !avisar;
+  if (avisar) {
+    try { audio ??= new AudioContext(); await audio.resume(); } catch {}
+    try { if (Notification.permission === 'default') await Notification.requestPermission(); } catch {}
+  }
+  $('activar').textContent = avisar ? 'Avisos activados' : 'Activar avisos';
+  $('activar').setAttribute('aria-pressed', avisar);
+};
+
+// ---- fuente: grabación o servicio en vivo
+if (grabado) {
+  fetch('grabacion.json').then(r => r.json()).then(g => {
+    let i = 0, reloj = null;
+    const minuto = h => { const [a, b] = h.split(':'); const k = g.cuadros.findIndex(c => c.ahora.slice(11, 16) >= a + ':' + b); return k < 0 ? g.cuadros.length - 1 : k; };
+    const mostrar = (k, salto) => {
+      i = Math.max(0, Math.min(g.cuadros.length - 1, k));
+      const c = g.cuadros[i];
+      if (salto) vistas = null;
+      $('linea').value = i; $('linea').setAttribute('aria-valuetext', c.ahora.slice(11, 16));
+      pintar({...c, siguiente: c.cola.find(p => p.paciente_id === c.siguiente), demo: {boxes: g.boxes, caido: c.caido},
+        ...Object.fromEntries(['alertas', 'rechazos', 'duplicados', 'escalamientos'].map(l => [l, g[l].slice(0, c[l])]))});
+    };
+    const correr = si => {
+      clearInterval(reloj); reloj = null;
+      if (si) reloj = setInterval(() => i >= g.cuadros.length - 1 ? correr(false) : mostrar(i + 1), +$('vel').value);
+      $('play').textContent = si ? 'Pausar' : 'Reproducir';
+    };
+    $('grab').hidden = false; $('linea').max = g.cuadros.length - 1;
+    $('play').onclick = () => { if (!reloj && i >= g.cuadros.length - 1) mostrar(0, true); correr(!reloj); };
+    $('vel').onchange = () => reloj && correr(true);
+    $('linea').oninput = e => mostrar(+e.target.value, true);
+    const sat = g.alertas.find(a => a.tipo === 'saturacion'), saltos = [['Caída del sistema de camas', g.caida[0]]];
+    if (g.escalamientos[0]) saltos.push(['Primer escalamiento', g.escalamientos[0].momento.slice(11, 16)]);
+    if (sat) saltos.push(['Saturación', sat.momento.slice(11, 16)]);
+    $('saltos').innerHTML = saltos.map(([t, h], k) => `<button id="salto-${k}" data-h="${esc(h)}">${esc(t)}</button>`).join('');
+    $('saltos').onclick = e => { const h = e.target.dataset.h; if (h) { mostrar(minuto(h) - 2, true); correr(true); } };
+    mostrar(minuto(g.caida[0]) - 5, true); correr(true);
+  }).catch(() => { $('quien').textContent = 'No se pudo cargar la grabación'; $('porque').textContent = 'Recarga la página para intentarlo de nuevo.'; });
+} else {
+  const enviar = async (ruta, cuerpo) => {
+    const r = await fetch(ruta, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(cuerpo)});
+    return r.json();
+  };
+  const leer = async () => {
+    try {
+      const d = await (await fetch('estado')).json();
+      pintar(d);
+      $('vivo').hidden = !d.demo;
+      if (d.demo) {
+        $('pausa').textContent = d.demo.pausa ? 'Continuar' : 'Pausar'; $('pausa').disabled = d.demo.terminado;
+        if (document.activeElement !== $('velv')) $('velv').value = d.demo.velocidad;
+        $('auto').setAttribute('aria-pressed', d.demo.automatico); $('caido').setAttribute('aria-pressed', d.demo.caido);
+        $('caido').textContent = d.demo.caido ? 'Restablecer sistema de camas' : 'Cortar sistema de camas';
+        if (d.demo.terminado) $('eco').textContent = 'El día simulado terminó. Reinicia el comando para repetirlo.';
+      }
+    } catch { $('porque').textContent = 'Sin conexión con el servicio. Los datos en pantalla pueden estar atrasados.'; }
+  };
+  const control = async orden => {
+    try {
+      const {resultado: r} = await enviar('demo', orden);
+      if (r) $('eco').textContent = `Evento ${r.event_id}: ${r.resultado}. ${r.motivo || (r.resultado === 'duplicado' ? 'No tuvo ningún efecto.' : '')}`;
+    } catch { $('eco').textContent = 'No se pudo enviar la orden.'; }
+    leer();
+  };
+  $('pausa').onclick = () => control({pausa: !datos.demo.pausa});
+  $('velv').onchange = e => control({velocidad: +e.target.value});
+  $('auto').onclick = () => control({automatico: !datos.demo.automatico});
+  $('caido').onclick = () => control({caido: !datos.demo.caido});
+  $('repetir').onclick = () => control({accion: 'repetir_evento'});
+  $('altamala').onclick = () => control({accion: 'alta_sin_triage'});
+  $('asignar').onclick = async () => {
+    $('asignar').disabled = true; $('asignar').textContent = 'Pidiendo box…';
+    try {
+      const r = await enviar('asignaciones', {});
+      $('eco').textContent = r.box ? `${r.box} asignado a ${r.paciente_id}.` : `${r.paciente_id || ''} ${r.motivo || r.error || r.resultado}`;
+    } catch { $('eco').textContent = 'No se pudo pedir el box.'; }
+    $('asignar').disabled = false; $('asignar').textContent = 'Asignar box'; leer();
+  };
+  const ciclo = async () => { await leer(); setTimeout(ciclo, 1000); };
+  ciclo();
+}
+}
+</script>
+</body>
+</html>
