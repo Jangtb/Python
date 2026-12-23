@@ -6,6 +6,18 @@ para el jefe de turno. **Todos los datos son ficticios.**
 
 Solo necesita Python 3.10 o superior, sin instalar nada (en Windows, además, `pip install tzdata`).
 
+![Panel con quien sigue, la cola, las alertas y los boxes](docs/panel.png)
+
+## Entregables
+
+| Se pide | Dónde está |
+|---|---|
+| API, librería o servicio | `urgencia/` ([cómo usarlo](#usarlo-como-servicio)) |
+| Sistema de camas simulado según el contrato | `urgencia/camas.py` y `datos/ejemplo/sistema_camas_simulado.md` |
+| Pruebas de los criterios de aceptación | `tests/test_aceptacion.py` ([cómo correrlas](#pruebas)) |
+| Modelo de estados, decisiones y uso de IA | [Estados](#modelo-de-estados), [decisiones](#decisiones), [uso de IA](#uso-de-ia) |
+| Adicional: demo con alertas | [Ver la demo](#ver-la-demo) |
+
 ## Ver la demo
 
 ```bash
@@ -39,6 +51,16 @@ python -m unittest discover -s tests -t .
 | CA4 alta antes del triage | `test_ca4_alta_antes_del_triage` |
 | CA5 falla dos veces y luego funciona | `test_ca5_dos_fallas_y_luego_funciona` |
 | CA6 camas no responde | `test_ca6_camas_no_responde` |
+
+Además de los criterios, cada regla tiene pruebas de sus casos límite:
+
+| Regla | Clases en `tests/` |
+|---|---|
+| R1 eventos válidos, repetidos y fuera de orden | `test_motor.py`: `Eventos`, `Archivo` |
+| R2 tiempos objetivo y R4 escalamiento único | `test_motor.py`: `Tiempos` |
+| R3 orden de la cola | CA1 y `test_motor.py`: `Archivo` |
+| R5 box, reintentos e idempotencia, y R6 pendiente de box | `test_servicio.py`: `Asignacion`, `Diario`, `HTTP`, `Simulador` |
+| R7 saturación, una por hora | `test_motor.py`: `Saturacion` |
 
 El día completo se compara con `datos/ejemplo/ejemplos_aceptacion.json`, calculado aparte por fuerza
 bruta. También se prueban concurrencia, reinicios, límites exactos y la API HTTP.
