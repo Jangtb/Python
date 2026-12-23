@@ -28,6 +28,7 @@ def main():
     c.add_argument("--puerto", type=int, default=8001)
     c.add_argument("--boxes", type=int, default=10)
     c.add_argument("--semilla", type=int)
+    c.add_argument("--rapido", action="store_true", help="demoras divididas por 10")
 
     s = comandos.add_parser("servir", parents=[comun], help="levanta la API")
     s.add_argument("--host", default="127.0.0.1")
@@ -52,7 +53,8 @@ def main():
         return grabar(a.carpeta)
 
     if a.comando == "camas":
-        servidor = crear_servidor(rutas_camas(CamasSimuladas(a.boxes, semilla=a.semilla)),
+        servidor = crear_servidor(rutas_camas(CamasSimuladas(
+            a.boxes, demora=(0, .6 if a.rapido else 6), semilla=a.semilla)),
                                   puerto=a.puerto)
     else:
         motor = Motor(leer_tiempos(a.tiempos) if a.tiempos else None, a.saturacion_por)

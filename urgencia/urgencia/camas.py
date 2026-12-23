@@ -36,7 +36,7 @@ class CamasSimuladas:
     """
 
     def __init__(self, boxes=10, demora=(0, 6), prob_falla=0.2, semilla=None, guion=()):
-        self.boxes = ([f"BOX-{n:02d}" for n in range(1, boxes + 1)]
+        self.boxes = ([f"BOX-{n}" for n in range(1, boxes + 1)]
                       if isinstance(boxes, int) else list(boxes))
         self.demora, self.prob_falla = demora, prob_falla
         self.azar = random.Random(semilla)
@@ -104,10 +104,10 @@ class ClienteCamas:
     def __init__(self, url, timeout=3):
         self.url, self.timeout = url.rstrip("/"), timeout
 
-    def _post(self, ruta, clave, cuerpo):
+    def _post(self, ruta, cuerpo):
         solicitud = urllib.request.Request(
             self.url + ruta, json.dumps(cuerpo).encode(),
-            {"Content-Type": "application/json", "Idempotency-Key": clave})
+            {"Content-Type": "application/json"})
         try:
             with urllib.request.urlopen(solicitud, timeout=self.timeout) as respuesta:
                 return json.load(respuesta)
@@ -123,11 +123,14 @@ class ClienteCamas:
             raise ErrorCamas(str(e)) from e
 
     def asignar(self, paciente_id, clave, ocupados=()):
-        return self._post("/asignaciones", clave, {
-            "paciente_id": paciente_id, "ocupados": list(ocupados)}).get("box")
+        cuerpo = {"paciente_id": paciente_id, "clave": clave}
+        if ocupados:  # extensión opcional al contrato
+            cuerpo["ocupados"] = list(ocupados)
+        respuesta = self._post("/asignar", cuerpo)
+        return respuesta.get("box") if isinstance(respuesta, dict) else None
 
     def liberar(self, clave):
-        self._post("/liberaciones", clave, {})
+        self._post("/liberar", {"clave": clave})
 
 
 class Conector:

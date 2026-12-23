@@ -13,7 +13,7 @@ Solo necesita Python 3.10 o superior, sin instalar nada (en Windows, además, `p
 | Se pide | Dónde está |
 |---|---|
 | API, librería o servicio | `urgencia/` ([cómo usarlo](#usarlo-como-servicio)) |
-| Sistema de camas simulado según el contrato | `urgencia/camas.py` y `datos/ejemplo/sistema_camas_simulado.md` |
+| Sistema de camas simulado según el contrato | `urgencia/camas.py`, según `datos/oficial/sistema_camas_simulado.md` |
 | Pruebas de los criterios de aceptación | `tests/test_aceptacion.py` ([cómo correrlas](#pruebas)) |
 | Modelo de estados, decisiones y uso de IA | [Estados](#modelo-de-estados), [decisiones](#decisiones), [uso de IA](#uso-de-ia) |
 | Adicional: demo con alertas | [Ver la demo](#ver-la-demo) |
@@ -62,20 +62,24 @@ Además de los criterios, cada regla tiene pruebas de sus casos límite:
 | R5 box, reintentos e idempotencia, y R6 pendiente de box | `test_servicio.py`: `Asignacion`, `Diario`, `HTTP`, `Simulador` |
 | R7 saturación, una por hora | `test_motor.py`: `Saturacion` |
 
-El día completo se compara con `datos/ejemplo/ejemplos_aceptacion.json`, calculado aparte por fuerza
-bruta. También se prueban concurrencia, reinicios, límites exactos y la API HTTP.
+El resultado se compara además con los archivos oficiales del desafío (`datos/oficial/`, sin modificar).
+Coincide todo: la cola de las 11:05 con sus motivos, la cola de las 12:00 (25 personas), los 5
+duplicados, los 4 rechazos y las 11 alertas de saturación del día. También se prueban concurrencia,
+reinicios, límites exactos y la API HTTP.
 
 ## Usarlo como servicio
 
 En dos terminales:
 
 ```bash
-python -m urgencia camas
+python -m urgencia camas --semilla 1
 ```
 
 ```bash
 python -m urgencia servir --reloj real --diario estado.jsonl
 ```
+
+Con `--rapido`, el sistema de camas divide sus demoras por 10.
 
 | Ruta | Uso |
 |---|---|
@@ -90,7 +94,7 @@ python -m urgencia servir --reloj real --diario estado.jsonl
 Para procesar un archivo sin levantar nada:
 
 ```bash
-python -m urgencia reproducir datos/ejemplo/eventos.jsonl --hasta 2026-12-16T12:00:00
+python -m urgencia reproducir datos/oficial/eventos.jsonl --hasta 2026-12-16T12:00:00
 ```
 
 ## Modelo de estados
@@ -133,22 +137,26 @@ el inicio de atención. Cualquier otra transición se rechaza y se informa.
 - **Escalamiento (R4):** la categoría vigente se deriva siempre de la del triage, así que nadie puede
   subir dos veces. «Más del doble» es estricto: a los 240 minutos exactos un C4 no sube.
 - **El objetivo de quien escala sigue siendo el de su triage**; escalar no reinicia ni acorta el plazo.
-- **Alertas independientes de la frecuencia:** el motor recorre los vencimientos intermedios, así que
-  evaluar cada segundo o cada hora deja el mismo registro.
+- **Atrasos y escalamientos con su hora exacta:** el motor recorre los vencimientos intermedios, así que
+  no dependen de cada cuánto llegan eventos. La saturación se revisa al procesar cada evento (y cada
+  15 segundos con reloj real), que es como la calculan los resultados oficiales.
+- **Extensiones al contrato de camas:** se agregó `POST /liberar` para devolver el box tras el alta,
+  `409 sin_boxes` cuando no queda ninguno y un campo opcional `ocupados`. En la mitad de las fallas
+  simuladas el box sí se asigna y solo se pierde la respuesta, que es el caso que exige idempotencia.
 - **Atención que choca con un box en uso:** se acepta, porque relata algo que ya ocurrió, y se emite
   `conflicto_box`.
 - **Un `event_id` rechazado también queda usado:** reenviarlo cuenta como repetido.
 - **Diario:** cada operación se escribe en disco y al reiniciar se repiten. Una línea cortada por una
   caída se descarta.
 
-### Supuestos que el enunciado no define
+### Supuestos
 
-- Los escalados a C3 cuentan para la saturación. Con `--saturacion-por triage` cuenta solo la categoría
-  original.
+- «Esperando en C3» usa la categoría vigente tras el escalamiento, como indica `LEEME.txt`.
 - A igual categoría y misma hora de triage, va primero quien llegó antes.
-- Los archivos de `datos/ejemplo/` son propios. Si tienes los oficiales, `eventos.jsonl` y
-  `tiempos_objetivo.json` se usan con `reproducir`. El formato de `ejemplos_aceptacion.json` es una
-  suposición y quizás haya que adaptar su prueba.
+- En los datos oficiales hay boxes que se usan antes del alta anterior: al procesar el día completo eso
+  genera 41 alertas `conflicto_box`. La atención se registra igual.
+- La demo toma llegadas y triages de los datos oficiales y simula las atenciones según el box que asigna
+  el servicio.
 
 ## Límites
 
@@ -158,6 +166,7 @@ el inicio de atención. Cualquier otra transición se rechaza y se informa.
 
 ## Uso de IA
 
-El código, los datos ficticios, las pruebas y este documento se escribieron con Claude Code a partir del
-enunciado. Los casos CA1 y CA2 se transcribieron del enunciado, y los valores esperados del día completo
-salen de un cálculo independiente del motor, para no validar el código contra sí mismo.
+El código, las pruebas, el panel y este documento se escribieron con Claude Code a partir del enunciado.
+La primera versión se probó con datos ficticios propios. Al contrastarla con los archivos oficiales
+aparecieron dos diferencias, ya corregidas: la hora de las alertas de saturación y las rutas del sistema
+de camas simulado.

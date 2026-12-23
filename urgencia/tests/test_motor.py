@@ -1,15 +1,13 @@
-import importlib.util
 import json
 import tempfile
 import unittest
-from collections import Counter
 from pathlib import Path
 
 from urgencia.motor import Motor, leer_eventos, leer_fecha, leer_tiempos, reproducir
 
 from .comun import DIA, en_espera, ev, ids
 
-RAIZ = Path(__file__).parent.parent
+OFICIAL = Path(__file__).parent.parent / "datos" / "oficial"
 
 
 def alertas(motor, tipo):
@@ -119,56 +117,44 @@ class Saturacion(unittest.TestCase):
             self.assertEqual(len(alertas(motor, "saturacion")), esperadas)
 
 
-    def test_no_depende_de_la_frecuencia_de_evaluacion(self):
-        personas = [("X", 4, "07:00"), *[(f"P{n}", 3, "10:50") for n in range(4)]]
-        uno, varios = en_espera(*personas), en_espera(*personas)
-        for hora in range(11, 14):
-            for minuto in range(0, 60, 7):
-                varios.evaluar(f"{DIA}{hora}:{minuto:02d}:00")
-        for motor in (uno, varios):
-            motor.evaluar(DIA + "14:00:00")
-            # X pasa a C3 justo después de las 11:00; los P suben a C2 a las 12:50.
-            self.assertEqual(alertas(motor, "saturacion"), [("11:00", None), ("12:00", None)])
-        self.assertEqual(uno.estado(), varios.estado())
+    def test_se_revisa_solo_al_procesar_o_evaluar(self):
+        motor = en_espera(*[(f"P{n}", 3, "10:00") for n in range(5)])
+        motor.procesar(ev("z", "Z", "llegada", "11:07"))
+        self.assertEqual(alertas(motor, "saturacion"), [("10:00", None), ("11:07", None)])
 
 
 class Archivo(unittest.TestCase):
-    def test_dia_sintetico(self):
-        spec = importlib.util.spec_from_file_location("generar", RAIZ / "datos" / "generar.py")
-        generar = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(generar)
-        eventos, repetidos, fuera = generar.generar()
-        self.assertEqual(list(leer_eventos(RAIZ / "datos/ejemplo/eventos.jsonl")), eventos)
-        motor = reproducir(eventos)
-        self.assertEqual(Counter(d["event_id"] for d in motor.duplicados), Counter(repetidos))
-        self.assertEqual(Counter(r["event_id"] for r in motor.rechazos), Counter(fuera))
-        vistos, unicos = set(), []
-        for e in eventos:
-            if e["event_id"] not in vistos and e["event_id"] not in fuera:
-                unicos.append(e)
-            vistos.add(e["event_id"])
-        limpio = reproducir(unicos).estado()
-        self.assertEqual({**motor.estado(), "rechazos": []}, limpio)
+    def setUp(self):
+        self.eventos = list(leer_eventos(OFICIAL / "eventos.jsonl"))
+        self.tiempos = leer_tiempos(OFICIAL / "tiempos_objetivo.json")
+        self.ejemplos = json.loads((OFICIAL / "ejemplos_aceptacion.json").read_text("utf-8"))
 
-    def test_ejemplos_de_aceptacion(self):
-        ejemplos = json.loads((RAIZ / "datos/ejemplo/ejemplos_aceptacion.json").read_text("utf-8"))
+    def test_oficial_criterios_1_y_2(self):
+        caso = self.ejemplos["criterios_1_y_2"]
+        motor = reproducir(self.eventos, caso["corte"], Motor(self.tiempos))
+        personas = {"PAC-101", "PAC-102", "PAC-103", "PAC-104"}
+        self.assertEqual([{"paciente_id": f["paciente_id"], "categoria_efectiva": f["categoria"],
+                           "escalada": f["escalado"], "motivo": f["motivo"]}
+                          for f in motor.cola() if f["paciente_id"] in personas],
+                         caso["cola_esperada"])
 
-        def resumida(motor):
-            return [{k: f[k] for k in ("paciente_id", "categoria", "escalado")}
-                    for f in motor.cola()]
-        caso = ejemplos["criterios_1_y_2"]
-        motor = en_espera(*[(p["paciente_id"], p["categoria"], p["triage"][11:16])
-                            for p in caso["personas"]])
-        motor.evaluar(caso["ahora"])
-        self.assertEqual(resumida(motor), caso["cola"])
+    def test_oficial_dia_completo(self):
+        dia = self.ejemplos["dia_completo"]
+        motor = reproducir(self.eventos, dia["corte"], Motor(self.tiempos))
+        self.assertEqual([{"paciente_id": f["paciente_id"], "categoria_efectiva": f["categoria"],
+                           "escalada": f["escalado"]} for f in motor.cola()], dia["cola_esperada"])
+        self.assertEqual(len(motor.duplicados), dia["duplicados_ignorados"])
+        self.assertEqual([r["event_id"] for r in motor.rechazos], dia["rechazados"])
+        completo = reproducir(self.eventos, motor=Motor(self.tiempos))
+        self.assertEqual([a["momento"][:16] for a in completo.alertas
+                          if a["tipo"] == "saturacion"],
+                         dia["alertas_saturacion_a_lo_largo_del_dia"])
 
-        dia, eventos = ejemplos["dia_completo"], RAIZ / "datos/ejemplo/eventos.jsonl"
-        motor = reproducir(leer_eventos(eventos), dia["hasta"])
-        self.assertEqual(resumida(motor), dia["cola"])
-        self.assertEqual(sorted(d["event_id"] for d in motor.duplicados), dia["duplicados"])
-        self.assertEqual(sorted(r["event_id"] for r in motor.rechazos), dia["rechazos"])
-        self.assertEqual([a["momento"] for a in reproducir(leer_eventos(eventos)).alertas
-                          if a["tipo"] == "saturacion"], dia["alertas_saturacion"])
+    def test_oficial_repetidos_no_cambian_el_estado(self):
+        unicos = {e["event_id"]: e for e in reversed(self.eventos)}
+        self.assertLess(len(unicos), len(self.eventos))
+        self.assertEqual(reproducir(self.eventos).estado(),
+                         reproducir(reversed(unicos.values())).estado())
 
     def test_hasta(self):
         motor = reproducir([ev("1", "P", "llegada", "10:00"), ev("2", "P", "triage", "12:00", 3),

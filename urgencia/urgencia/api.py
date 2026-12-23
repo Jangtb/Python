@@ -114,23 +114,26 @@ def rutas_urgencia(servicio, simulacion=None):
 
 
 def rutas_camas(camas):
+    """Contrato oficial (/asignar y /estado) más /liberar, que es una extensión."""
     def rutas(metodo, ruta, consulta, cuerpo, cabeceras):
-        if metodo == "GET" and ruta == "/boxes":
-            return 200, {"boxes": camas.boxes, "asignados": dict(camas.por_clave)}
-        if metodo != "POST" or ruta not in ("/asignaciones", "/liberaciones"):
+        if metodo == "GET" and ruta == "/estado":
+            return 200, {"boxes": camas.boxes, "asignaciones": [
+                {"paciente_id": p, "box": b} for p, b in list(camas.historial)],
+                "vigentes": dict(camas.por_clave)}
+        if metodo != "POST" or ruta not in ("/asignar", "/liberar"):
             raise ErrorHTTP(404, "no encontrado")
-        clave = cabeceras.get("Idempotency-Key")
-        if not clave:
-            raise ErrorHTTP(400, "falta la cabecera Idempotency-Key")
+        datos = json.loads(cuerpo)
+        if not isinstance(datos, dict) or not datos.get("clave"):
+            raise ErrorHTTP(400, "falta clave")
         try:
-            if ruta == "/liberaciones":
-                camas.liberar(clave)
+            if ruta == "/liberar":
+                camas.liberar(datos["clave"])
                 return 200, {"liberada": True}
-            datos = json.loads(cuerpo)
-            if not isinstance(datos, dict) or not datos.get("paciente_id"):
+            pid = datos.get("paciente_id")
+            if not pid:
                 raise ErrorHTTP(400, "falta paciente_id")
-            return 200, {"box": camas.asignar(datos["paciente_id"], clave,
-                                              datos.get("ocupados") or [])}
+            return 200, {"paciente_id": pid, "box": camas.asignar(
+                pid, datos["clave"], datos.get("ocupados") or [])}
         except ErrorCamas as e:
             raise ErrorHTTP(503, str(e))
         except SinBoxes:

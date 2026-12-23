@@ -41,8 +41,8 @@ class Asignacion(unittest.TestCase):
         servicio.mantener()  # vuelve a fallar
         camas.prob_falla, camas.demora = 0, (0, 0)
         servicio.mantener()
-        self.assertEqual(motor.pacientes["P"].box, "BOX-01")
-        self.assertEqual(camas.historial, [("P", "BOX-01")])
+        self.assertEqual(motor.pacientes["P"].box, "BOX-1")
+        self.assertEqual(camas.historial, [("P", "BOX-1")])
         self.assertEqual(len([a for a in motor.alertas if a["tipo"] == "pendiente_de_box"]), 1)
 
     def test_sin_boxes_no_reintenta_y_no_pierde_a_la_persona(self):
@@ -145,8 +145,8 @@ class Diario(unittest.TestCase):
         s.procesar(ev("2", "P", "triage", "10:01", 4))
         pedido = s._aplicar("iniciar_asignacion", paciente_id="P")
         camas.asignar(**pedido)  # camas asignó, pero el servicio murió antes de anotarlo
-        self.assertEqual(self.abrir(camas).asignar_siguiente()["box"], "BOX-01")
-        self.assertEqual(camas.historial, [("P", "BOX-01")])
+        self.assertEqual(self.abrir(camas).asignar_siguiente()["box"], "BOX-1")
+        self.assertEqual(camas.historial, [("P", "BOX-1")])
 
 
 class HTTP(unittest.TestCase):
@@ -180,7 +180,7 @@ class HTTP(unittest.TestCase):
         cola = self.pedir(url + "/cola?ahora=2026-12-16T11:05:00")[1]
         self.assertEqual(ids(cola), ["PAC-103", "PAC-104", "PAC-101", "PAC-102"])
         self.assertEqual(self.pedir(url + "/asignaciones", b""),
-                         (200, {"resultado": "asignado", "paciente_id": "PAC-103", "box": "BOX-01"}))
+                         (200, {"resultado": "asignado", "paciente_id": "PAC-103", "box": "BOX-1"}))
         self.assertEqual(len(camas.historial), 1)
         self.assertEqual(self.pedir(url + "/siguiente")[1]["paciente_id"], "PAC-101")
         self.assertEqual(self.pedir(url + "/eventos", ev("z", "PAC-101", "alta", "11:00"))[0], 422)
@@ -198,10 +198,21 @@ class HTTP(unittest.TestCase):
 
     def test_contrato_http_sin_boxes_y_clave_obligatoria(self):
         url = self.levantar(rutas_camas(CamasSimuladas(0, demora=(0, 0), prob_falla=0)))
-        self.assertEqual(self.pedir(url + "/asignaciones", {"paciente_id": "P"})[0], 400)
+        self.assertEqual(self.pedir(url + "/asignar", {"paciente_id": "P"})[0], 400)
         motor = en_espera(("P", 3, "10:00"))
         self.assertIn("no hay boxes",
                       servicio_con(motor, ClienteCamas(url)).asignar_siguiente()["motivo"])
+
+    def test_contrato_oficial_de_camas(self):
+        camas = CamasSimuladas(3, demora=(0, 0), prob_falla=0, guion=["error"])
+        url = self.levantar(rutas_camas(camas))
+        pedido = {"paciente_id": "PAC-201", "clave": "k"}
+        self.assertEqual(self.pedir(url + "/asignar", pedido)[0], 503)
+        for _ in range(2):
+            self.assertEqual(self.pedir(url + "/asignar", pedido),
+                             (200, {"paciente_id": "PAC-201", "box": "BOX-1"}))
+        self.assertEqual(self.pedir(url + "/estado")[1]["asignaciones"],
+                         [{"paciente_id": "PAC-201", "box": "BOX-1"}])
 
 
 class Simulador(unittest.TestCase):

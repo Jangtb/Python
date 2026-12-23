@@ -1,6 +1,6 @@
 """Demo: un día ficticio acelerado sobre el servicio real.
 
-Las llegadas y triages salen de datos/ejemplo/eventos.jsonl (con sus repetidos y
+Las llegadas y triages salen de datos/oficial/eventos.jsonl (con sus repetidos y
 fuera de orden). El inicio de atención y el alta los genera la simulación a partir
 del box que el servicio realmente asignó, para que la historia sea coherente.
 """
@@ -18,7 +18,7 @@ from .camas import CamasSimuladas, Conector
 from .motor import BOX_ASIGNADO, Motor, leer_eventos, leer_fecha
 from .servicio import Servicio
 
-EVENTOS = Path(__file__).parent.parent / "datos" / "ejemplo" / "eventos.jsonl"
+EVENTOS = Path(__file__).parent.parent / "datos" / "oficial" / "eventos.jsonl"
 MINUTO = timedelta(minutes=1)
 ATENCION = (40, 110)  # minutos que dura una atención
 
@@ -28,7 +28,7 @@ class Simulacion:
         self.servicio, self.camas = servicio, camas
         self.eventos = self._solo_ingresos(eventos)
         self.inicio = leer_fecha(self.eventos[0]["fecha_hora"]) - MINUTO
-        self.fin = self.inicio.replace(hour=19, minute=0)
+        self.fin = leer_fecha(self.eventos[-1]["fecha_hora"]).replace(hour=18, minute=0)
         self.ahora = self.inicio
         self.azar = random.Random(semilla)
         self.agenda, self.programados, self.numero = [], set(), 0
@@ -112,7 +112,7 @@ class Simulacion:
         return {**self.estado(), "resultado": resultado}
 
 
-def preparar(boxes=6, escala=1):
+def preparar(boxes=8, escala=1):
     """`escala` acorta por igual demoras y esperas del conector."""
     camas = CamasSimuladas(boxes, demora=(0, 6 * escala), semilla=5)
     conector = Conector(camas, timeout=3 * escala, pausa=.2 * escala)
