@@ -68,3 +68,12 @@ Con un dominio propio (por ejemplo `datoscondatos.cl`): agrégalo a Cloudflare (
 ## Respaldos
 
 D1 incluye *Time Travel*: permite restaurar la base a cualquier minuto de los últimos días desde el panel (*Storage & Databases → D1 → datoscondatos*). Para una copia descargable, exporta la base desde el panel o con `npx cf` (consulta la ayuda de `cf d1`).
+
+## Analítica de visitas (Cloudflare Web Analytics)
+
+Gratis y sin cookies: muestra visitas, páginas más vistas, sitios de origen, países y dispositivos. No identifica personas.
+
+1. En Cloudflare: **Analytics & Logs → Web Analytics → Add a site**. Escribe el dominio del sitio (`datoscondatos.datagobhub.workers.dev`) y elige la instalación manual (*JS snippet*).
+2. Del fragmento que muestra Cloudflare copia solo el valor de `"token"`. Es público: viaja en el HTML de cada página.
+3. En GitHub: *Settings → Secrets and variables → Actions → Variables → New repository variable*: `NEXT_PUBLIC_CF_ANALYTICS_TOKEN` con ese valor.
+4. Vuelve a publicar (*Actions → Ecosistema · Publicar en Cloudflare → Run workflow*, o con el próximo merge). Los datos aparecen en Web Analytics a los pocos minutos de recibir visitas.

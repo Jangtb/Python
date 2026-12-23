@@ -26,7 +26,8 @@ export default async function AdminHome() {
     { name: "Correo transaccional (Resend)", ok: integrations.email },
     { name: "Boletín (Brevo)", ok: integrations.brevo },
     { name: "Antispam Turnstile", ok: integrations.turnstile },
-    { name: "Analítica (Plausible)", ok: Boolean(analytics.plausibleDomain) },
+    { name: "Analítica de visitas (Cloudflare Web Analytics)", ok: Boolean(analytics.cloudflareToken) },
+    { name: "Eventos de conversión (Plausible, opcional)", ok: Boolean(analytics.plausibleDomain) },
     { name: "Agenda en línea", ok: Boolean(contactChannels.schedulingUrl) },
     { name: "WhatsApp", ok: Boolean(contactChannels.whatsappNumber) },
   ];
@@ -57,7 +58,7 @@ export default async function AdminHome() {
           </div>
         ))}
       </div>
-      <p className="xsmall muted">Métricas calculadas sobre la base de datos del sitio. Las visitas y lecturas se consultan en Plausible cuando está configurado.</p>
+      <p className="xsmall muted">Métricas calculadas sobre la base de datos del sitio. Las visitas y tendencias se consultan en Cloudflare → Analytics &amp; Logs → Web Analytics.</p>
 
       <section className="stack">
         <h2 className="h4">Integraciones</h2>

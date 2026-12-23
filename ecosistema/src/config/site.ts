@@ -35,6 +35,8 @@ export const contactChannels = {
 };
 
 export const analytics = {
+  /** Cloudflare Web Analytics (gratis, sin cookies). Token público del sitio. */
+  cloudflareToken: pub(process.env.NEXT_PUBLIC_CF_ANALYTICS_TOKEN),
   plausibleDomain: pub(process.env.NEXT_PUBLIC_PLAUSIBLE_DOMAIN),
   plausibleSrc: pub(process.env.NEXT_PUBLIC_PLAUSIBLE_SRC) ?? "https://plausible.io/js/script.tagged-events.js",
 };

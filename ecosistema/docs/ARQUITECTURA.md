@@ -15,7 +15,7 @@
 | Correo | **Resend** (API HTTP) con bandeja local de respaldo | Simple, sin SDK, buen soporte de dominios propios. |
 | Boletín | **Doble opt-in propio** + sincronización con **Brevo** | El consentimiento queda registrado en la base del sitio; Brevo solo recibe confirmados. |
 | Agenda | **URL configurable** (Cal.com u otro) | Sin incrustar scripts de terceros; enlace directo a horarios disponibles. |
-| Analítica | **Plausible** | Sin cookies ni datos personales: no requiere banner de consentimiento. |
+| Analítica | **Cloudflare Web Analytics** (Plausible opcional para eventos) | Gratis, sin cookies ni datos personales: no requiere banner de consentimiento. |
 
 ## Estructura
 
