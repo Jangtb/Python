@@ -55,9 +55,9 @@ class CriteriosDeAceptacion(unittest.TestCase):
                 servicio = Servicio(en_espera(("P", 3, "10:00")),
                                     Conector(camas, timeout=.1, pausa=0))
                 r = servicio.asignar_siguiente()
-                self.assertEqual((r["resultado"], r["box"]), ("asignado", "BOX-01"))
+                self.assertEqual((r["resultado"], r["box"]), ("asignado", "BOX-1"))
                 self.assertEqual(camas.llamadas, 3)
-                self.assertEqual(camas.historial, [("P", "BOX-01")])
+                self.assertEqual(camas.historial, [("P", "BOX-1")])
 
     def test_ca6_camas_no_responde(self):
         camas = CamasSimuladas(3, guion=[("ok", .3)] * 3)

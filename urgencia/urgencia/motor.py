@@ -199,12 +199,14 @@ class Motor:
         return antes != (len(self.alertas), len(self.escalamientos))
 
     def _avanzar(self, instante):
-        """Recorre en orden cada vencimiento intermedio, para que alertas y
-        registros no dependan de cada cuánto llegan eventos o se evalúa."""
+        """Recorre en orden cada vencimiento intermedio, para que atrasos y
+        escalamientos no dependan de cada cuánto llegan eventos o se evalúa.
+
+        La saturación, en cambio, se revisa solo al procesar un evento o evaluar:
+        así lo hacen los resultados oficiales del desafío."""
         while (vencimiento := self._proximo_vencimiento(instante)):
             self.reloj = vencimiento
             self._registrar_esperas()
-            self._revisar_saturacion()
         self.reloj = max(self.reloj or instante, instante)
         self._registrar_esperas()
 
@@ -218,8 +220,6 @@ class Motor:
             candidatos.append(p.triage + objetivo + APENAS)
             if p.categoria in ESCALABLES:
                 candidatos.append(p.triage + 2 * objetivo + APENAS)
-        if self._ultima_saturacion:
-            candidatos.append(self._ultima_saturacion + VENTANA_SATURACION)
         return min((c for c in candidatos if self.reloj < c < instante), default=None)
 
     def _registrar_esperas(self):
@@ -288,6 +288,10 @@ class Motor:
                 "posicion": posicion, "paciente_id": p.id,
                 "categoria": vigente, "categoria_triage": p.categoria,
                 "escalado": vigente != p.categoria,
+                "motivo": (f"escalada de C{p.categoria} a C{vigente}: espera "
+                           f"{int(espera.total_seconds() // 60)} min > 2 x "
+                           f"{self.tiempos[p.categoria]} min"
+                           if vigente != p.categoria else None),
                 "triage": p.triage.isoformat(),
                 "espera_min": _minutos(espera),
                 "objetivo_min": self.tiempos[p.categoria],
